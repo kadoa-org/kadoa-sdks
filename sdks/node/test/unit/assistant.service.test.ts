@@ -7,48 +7,63 @@ mock.module("../../src/runtime/utils/version-check", () => ({
 import { KadoaClient } from "../../src/client/kadoa-client";
 import { KadoaSdkException } from "../../src/runtime/exceptions";
 
-const mockPrompt = mock();
-const mockUpdate = mock();
-const mockTimeline = mock();
-const mockPauseState = mock();
+const mockStartChat = mock();
+const mockListChats = mock();
+const mockReadTimeline = mock();
+const mockReadPauseState = mock();
 const mockAnswer = mock();
-const mockStrategy = mock();
+const mockReadStrategy = mock();
 const mockInterrupt = mock();
 const mockResume = mock();
 const mockStop = mock();
 
 function createTestClient(): KadoaClient {
   const client = new KadoaClient({ apiKey: "tk-test" });
-  Object.assign(client.apis.agent, {
-    v5AgentPrompt: mockPrompt,
-    v5AgentWorkflowAssistantMessage: mockUpdate,
-    v5AgentWorkflowAssistantTimeline: mockTimeline,
-    v5AgentPauseState: mockPauseState,
-    v5AgentAnswer: mockAnswer,
-    v5AgentStrategy: mockStrategy,
-    v5AgentInterrupt: mockInterrupt,
-    v5AgentResume: mockResume,
-    v5AgentStop: mockStop,
+  Object.assign(client.apis.agentChats, {
+    startChat: mockStartChat,
+    listChats: mockListChats,
+    readTimeline: mockReadTimeline,
+    readPauseState: mockReadPauseState,
+    answer: mockAnswer,
+    readStrategy: mockReadStrategy,
+    interrupt: mockInterrupt,
+    resume: mockResume,
+    stop: mockStop,
   });
   return client;
 }
 
-const createData = {
-  workflowId: "11111111-1111-4111-8111-111111111111",
-  sessionId: "22222222-2222-4222-8222-222222222222",
-  threadId: "33333333-3333-4333-8333-333333333333",
+const workflowId = "11111111-1111-4111-8111-111111111111";
+const chatId = "22222222-2222-4222-8222-222222222222";
+const threadId = "33333333-3333-4333-8333-333333333333";
+
+const started = {
+  chatId,
+  threadId,
+  workflowId,
+  inputEventId: "event-1",
+  jobId: "job-1",
+  existed: false,
+};
+
+const accepted = {
+  workflowId,
+  sessionId: chatId,
+  threadId,
   jobId: "job-1",
   inputEventId: "event-1",
   existed: false,
 };
 
-const updateData = {
-  workflowId: "11111111-1111-4111-8111-111111111111",
-  sessionId: "22222222-2222-4222-8222-222222222222",
-  threadId: "33333333-3333-4333-8333-333333333333",
-  jobId: "job-1",
-  inputEventId: "event-1",
-  alreadyBootstrapped: true,
+const workflowChat = {
+  id: chatId,
+  scope: "workflow" as const,
+  workflowId,
+  threadId: null,
+  status: "idle" as const,
+  title: "Products",
+  createdAt: "2026-07-28T10:00:00.000Z",
+  lastActiveAt: "2026-07-28T10:00:00.000Z",
 };
 
 const pauseState = {
@@ -57,12 +72,12 @@ const pauseState = {
     id: "question-1",
     reason: "question" as const,
     status: "active" as const,
-    threadId: updateData.threadId,
+    threadId,
     pausedAt: "2026-07-28T10:00:00.000Z",
   },
   pendingQuestion: {
     questionId: "question-1",
-    threadId: updateData.threadId,
+    threadId,
     questions: [
       {
         header: "Source",
@@ -90,168 +105,153 @@ const strategy = {
 
 describe("AssistantService", () => {
   beforeEach(() => {
-    mockPrompt.mockReset();
-    mockUpdate.mockReset();
-    mockTimeline.mockReset();
-    mockPauseState.mockReset();
-    mockAnswer.mockReset();
-    mockStrategy.mockReset();
-    mockInterrupt.mockReset();
-    mockResume.mockReset();
-    mockStop.mockReset();
+    for (const fn of [
+      mockStartChat,
+      mockListChats,
+      mockReadTimeline,
+      mockReadPauseState,
+      mockAnswer,
+      mockReadStrategy,
+      mockInterrupt,
+      mockResume,
+      mockStop,
+    ]) {
+      fn.mockReset();
+    }
   });
 
-  test("creates a realtime workflow through the agent prompt API", async () => {
-    mockPrompt.mockResolvedValueOnce({
-      data: {
-        data: createData,
-        status: "success",
-        message: "Agent prompt accepted",
-      },
-    });
-    const client = createTestClient();
+  test("creates a realtime workflow by starting a chat for a new workflow", async () => {
+    mockStartChat.mockResolvedValueOnce({ data: started });
 
-    const result = await client.assistant.createRealtimeWorkflow({
+    const result = await createTestClient().assistant.createRealtimeWorkflow({
       instructions: "Monitor https://example.com for price changes",
-      notificationChannelIds: ["11111111-1111-4111-8111-111111111111"],
+      notificationChannelIds: ["44444444-4444-4444-8444-444444444444"],
       tags: ["mcp"],
-      newSessionId: "22222222-2222-4222-8222-222222222222",
+      newSessionId: chatId,
     });
 
-    expect(mockPrompt).toHaveBeenCalledWith({
-      agentPromptRequest: {
+    expect(mockStartChat).toHaveBeenCalledWith({
+      startChatRequest: {
+        scope: "workflow",
         prompt: "Monitor https://example.com for price changes",
-        productType: "realtime",
-        notificationChannelIds: ["11111111-1111-4111-8111-111111111111"],
-        tags: ["mcp"],
-        newSessionId: "22222222-2222-4222-8222-222222222222",
+        newWorkflow: {
+          productType: "realtime",
+          notificationChannelIds: ["44444444-4444-4444-8444-444444444444"],
+          tags: ["mcp"],
+        },
+        idempotencyKey: chatId,
       },
     });
-    expect(result).toEqual(createData);
+    expect(result).toEqual(accepted);
   });
 
-  test("preserves a nullable realtime creation job id", async () => {
-    mockPrompt.mockResolvedValueOnce({
-      data: {
-        data: { ...createData, jobId: null },
-        status: "success",
-        message: "Agent prompt accepted",
-      },
+  test("omits absent realtime creation options and keeps a null job id", async () => {
+    mockStartChat.mockResolvedValueOnce({
+      data: { ...started, jobId: null, inputEventId: null },
     });
 
     const result = await createTestClient().assistant.createRealtimeWorkflow({
       instructions: "Monitor https://example.com for price changes",
-      notificationChannelIds: ["11111111-1111-4111-8111-111111111111"],
+      notificationChannelIds: ["44444444-4444-4444-8444-444444444444"],
     });
 
+    expect(mockStartChat).toHaveBeenCalledWith({
+      startChatRequest: {
+        scope: "workflow",
+        prompt: "Monitor https://example.com for price changes",
+        newWorkflow: {
+          productType: "realtime",
+          notificationChannelIds: ["44444444-4444-4444-8444-444444444444"],
+        },
+      },
+    });
     expect(result.jobId).toBeNull();
+    expect(result).not.toHaveProperty("inputEventId");
   });
 
   test.each([
-    ["workflowId", { ...createData, workflowId: "" }],
-    ["sessionId", { ...createData, sessionId: "" }],
-    ["threadId", { ...createData, threadId: "" }],
+    ["workflowId", { ...started, workflowId: null }],
+    ["chatId", { ...started, chatId: "" }],
+    ["threadId", { ...started, threadId: null }],
     [
       "jobId",
       (() => {
-        const data = { ...createData };
+        const data = { ...started };
         delete (data as { jobId?: string | null }).jobId;
         return data;
       })(),
     ],
   ])("rejects malformed realtime creation responses missing %s", async (_field, data) => {
-    mockPrompt.mockResolvedValueOnce({
-      data: {
-        data,
-        status: "success",
-        message: "Agent prompt accepted",
-      },
-    });
+    mockStartChat.mockResolvedValueOnce({ data });
 
     await expect(
       createTestClient().assistant.createRealtimeWorkflow({
         instructions: "Monitor https://example.com for price changes",
-        notificationChannelIds: ["11111111-1111-4111-8111-111111111111"],
+        notificationChannelIds: ["44444444-4444-4444-8444-444444444444"],
       }),
     ).rejects.toBeInstanceOf(KadoaSdkException);
   });
 
-  test("rejects malformed realtime creation success envelopes", async () => {
-    mockPrompt.mockResolvedValueOnce({
-      data: { status: "success", message: "Agent prompt accepted" },
-    });
+  test("rejects an empty realtime creation response", async () => {
+    mockStartChat.mockResolvedValueOnce({ data: undefined });
 
     await expect(
       createTestClient().assistant.createRealtimeWorkflow({
         instructions: "Monitor https://example.com for price changes",
-        notificationChannelIds: ["11111111-1111-4111-8111-111111111111"],
+        notificationChannelIds: ["44444444-4444-4444-8444-444444444444"],
       }),
     ).rejects.toBeInstanceOf(KadoaSdkException);
   });
 
-  test("requests an identity-preserving workflow update", async () => {
-    mockUpdate.mockResolvedValueOnce({
-      data: { data: updateData, status: "success", message: "Message sent" },
+  test("requests an identity-preserving workflow update on the workflow's chat", async () => {
+    mockStartChat.mockResolvedValueOnce({
+      data: { ...started, existed: true },
     });
-    const client = createTestClient();
 
-    const result = await client.assistant.requestWorkflowUpdate(
-      updateData.workflowId,
-      {
-        instructions: "Add pagination",
-        threadId: updateData.threadId,
-      },
+    const result = await createTestClient().assistant.requestWorkflowUpdate(
+      workflowId,
+      { instructions: "Add pagination", threadId },
     );
 
-    expect(mockUpdate).toHaveBeenCalledWith({
-      workflowId: updateData.workflowId,
-      workflowAssistantMessageRequest: {
+    expect(mockStartChat).toHaveBeenCalledWith({
+      startChatRequest: {
+        scope: "workflow",
+        workflowId,
         prompt: "Add pagination",
-        threadId: updateData.threadId,
+        threadId,
       },
     });
-    expect(result).toEqual(updateData);
+    expect(result).toEqual({ ...accepted, existed: true });
   });
 
   test("preserves a nullable dispatch job id", async () => {
-    mockUpdate.mockResolvedValueOnce({
-      data: {
-        data: { ...updateData, jobId: null },
-        status: "success",
-        message: "Message sent",
-      },
-    });
+    mockStartChat.mockResolvedValueOnce({ data: { ...started, jobId: null } });
+
     const result = await createTestClient().assistant.requestWorkflowUpdate(
-      updateData.workflowId,
-      {
-        instructions: "Repair pagination",
-      },
+      workflowId,
+      { instructions: "Repair pagination" },
     );
 
+    expect(
+      mockStartChat.mock.calls[0]?.[0].startChatRequest,
+    ).not.toHaveProperty("threadId");
     expect(result.jobId).toBeNull();
   });
 
   test("rejects a malformed successful update response", async () => {
-    mockUpdate.mockResolvedValueOnce({
-      data: {
-        data: { ...updateData, workflowId: undefined },
-        status: "success",
-        message: "Message sent",
-      },
+    mockStartChat.mockResolvedValueOnce({
+      data: { ...started, workflowId: null },
     });
 
     await expect(
-      createTestClient().assistant.requestWorkflowUpdate(
-        updateData.workflowId,
-        { instructions: "Add pagination" },
-      ),
+      createTestClient().assistant.requestWorkflowUpdate(workflowId, {
+        instructions: "Add pagination",
+      }),
     ).rejects.toBeInstanceOf(KadoaSdkException);
   });
 
-  test("returns paginated workflow Assistant history", async () => {
+  test("reads the workflow chat's timeline", async () => {
     const timeline = {
-      workflowId: updateData.workflowId,
-      sessionId: updateData.sessionId,
       items: [
         {
           id: "1785847252062-0",
@@ -261,60 +261,60 @@ describe("AssistantService", () => {
           text: "Repair the source",
         },
       ],
-      pagination: {
-        nextCursor: "opaque-cursor",
-        hasMore: true,
-      },
+      pagination: { nextCursor: "opaque-cursor", hasMore: true },
     };
-    mockTimeline.mockResolvedValueOnce({
-      data: { data: timeline, status: "success" },
+    mockListChats.mockResolvedValueOnce({
+      data: { chats: [workflowChat], nextCursor: null },
     });
+    mockReadTimeline.mockResolvedValueOnce({ data: timeline });
 
-    const result = await createTestClient().assistant.getTimeline(
-      updateData.workflowId,
-      { cursor: "newer-cursor", limit: 25 },
-    );
-
-    expect(mockTimeline).toHaveBeenCalledWith({
-      workflowId: updateData.workflowId,
+    const result = await createTestClient().assistant.getTimeline(workflowId, {
       cursor: "newer-cursor",
       limit: 25,
     });
-    expect(result).toEqual(timeline);
+
+    expect(mockListChats).toHaveBeenCalledWith({ workflowId, limit: 1 });
+    expect(mockReadTimeline).toHaveBeenCalledWith({
+      chatId,
+      cursor: "newer-cursor",
+      limit: 25,
+    });
+    expect(result).toEqual({ workflowId, sessionId: chatId, ...timeline });
   });
 
-  test("omits absent workflow Assistant history pagination options", async () => {
-    mockTimeline.mockResolvedValueOnce({
-      data: {
-        data: {
-          workflowId: updateData.workflowId,
-          sessionId: updateData.sessionId,
-          items: [],
-          pagination: { nextCursor: null, hasMore: false },
-        },
-        status: "success",
-      },
+  test("omits absent timeline pagination options", async () => {
+    mockListChats.mockResolvedValueOnce({
+      data: { chats: [workflowChat], nextCursor: null },
+    });
+    mockReadTimeline.mockResolvedValueOnce({
+      data: { items: [], pagination: { nextCursor: null, hasMore: false } },
     });
 
-    await createTestClient().assistant.getTimeline(updateData.workflowId);
+    await createTestClient().assistant.getTimeline(workflowId);
 
-    expect(mockTimeline).toHaveBeenCalledWith({
-      workflowId: updateData.workflowId,
-    });
+    expect(mockReadTimeline).toHaveBeenCalledWith({ chatId });
   });
 
-  test("returns durable pause state without dropping question metadata", async () => {
-    mockPauseState.mockResolvedValueOnce({
-      data: { data: pauseState, status: "success" },
+  test("refuses a timeline for a workflow without a chat", async () => {
+    mockListChats.mockResolvedValueOnce({
+      data: { chats: [], nextCursor: null },
     });
 
-    const result = await createTestClient().assistant.getPauseState(
-      updateData.sessionId,
-    );
+    const error = await createTestClient()
+      .assistant.getTimeline(workflowId)
+      .catch((e: unknown) => e);
 
-    expect(mockPauseState).toHaveBeenCalledWith({
-      sessionId: updateData.sessionId,
-    });
+    expect(error).toBeInstanceOf(KadoaSdkException);
+    expect((error as KadoaSdkException).code).toBe("NOT_FOUND");
+    expect(mockReadTimeline).not.toHaveBeenCalled();
+  });
+
+  test("returns pause state without dropping question metadata", async () => {
+    mockReadPauseState.mockResolvedValueOnce({ data: pauseState });
+
+    const result = await createTestClient().assistant.getPauseState(chatId);
+
+    expect(mockReadPauseState).toHaveBeenCalledWith({ chatId });
     expect(result).toEqual(pauseState);
     expect(result.pendingQuestion?.questions[0]?.metadata).toEqual({
       customerSafe: true,
@@ -322,27 +322,20 @@ describe("AssistantService", () => {
   });
 
   test("submits a structured question answer", async () => {
-    mockAnswer.mockResolvedValueOnce({
-      data: {
-        data: { success: true },
-        status: "success",
-        message: "Answer submitted successfully",
-      },
-    });
-    const client = createTestClient();
+    mockAnswer.mockResolvedValueOnce({ data: undefined, status: 204 });
 
-    const result = await client.assistant.answerQuestion({
-      sessionId: updateData.sessionId,
+    const result = await createTestClient().assistant.answerQuestion({
+      sessionId: chatId,
       questionId: "question-1",
-      threadId: updateData.threadId,
+      threadId,
       answers: { _freeform: "Use the API" },
     });
 
     expect(mockAnswer).toHaveBeenCalledWith({
-      assistantAnswerRequest: {
-        sessionId: updateData.sessionId,
+      chatId,
+      answerRequest: {
         questionId: "question-1",
-        threadId: updateData.threadId,
+        threadId,
         answers: { _freeform: "Use the API" },
       },
     });
@@ -350,85 +343,54 @@ describe("AssistantService", () => {
   });
 
   test("returns the current extraction strategy", async () => {
-    mockStrategy.mockResolvedValueOnce({
-      data: { data: { strategy }, status: "success" },
-    });
+    mockReadStrategy.mockResolvedValueOnce({ data: { strategy } });
 
-    const result = await createTestClient().assistant.getStrategy(
-      updateData.sessionId,
-    );
+    const result = await createTestClient().assistant.getStrategy(chatId);
 
-    expect(mockStrategy).toHaveBeenCalledWith({
-      sessionId: updateData.sessionId,
-    });
+    expect(mockReadStrategy).toHaveBeenCalledWith({ chatId });
     expect(result).toEqual(strategy);
   });
 
   test("returns null when no build strategy exists", async () => {
-    mockStrategy.mockResolvedValueOnce({
-      data: { data: { strategy: null }, status: "success" },
-    });
+    mockReadStrategy.mockResolvedValueOnce({ data: { strategy: null } });
 
-    expect(
-      await createTestClient().assistant.getStrategy(updateData.sessionId),
-    ).toBeNull();
+    expect(await createTestClient().assistant.getStrategy(chatId)).toBeNull();
   });
 
-  test("interrupts an Assistant session and preserves delivery state", async () => {
-    mockInterrupt.mockResolvedValueOnce({
-      data: { data: { success: true, delivery: "durable" }, status: "success" },
-    });
+  test("interrupts a chat and preserves delivery state", async () => {
+    mockInterrupt.mockResolvedValueOnce({ data: { delivery: "durable" } });
 
-    const result = await createTestClient().assistant.interrupt(
-      updateData.sessionId,
-    );
+    const result = await createTestClient().assistant.interrupt(chatId);
 
-    expect(mockInterrupt).toHaveBeenCalledWith({
-      sessionId: updateData.sessionId,
-    });
+    expect(mockInterrupt).toHaveBeenCalledWith({ chatId });
     expect(result).toEqual({ success: true, delivery: "durable" });
   });
 
-  test("resumes an Assistant session and returns the new execution", async () => {
+  test("resumes a chat and returns the new execution", async () => {
     mockResume.mockResolvedValueOnce({
-      data: {
-        data: { sessionId: updateData.sessionId, jobId: "resume-job-1" },
-        status: "success",
-        message: "Session resume started",
-      },
+      data: { chatId, jobId: "resume-job-1" },
     });
 
-    const result = await createTestClient().assistant.resume(
-      updateData.sessionId,
-    );
+    const result = await createTestClient().assistant.resume(chatId);
 
-    expect(mockResume).toHaveBeenCalledWith({
-      sessionId: updateData.sessionId,
-    });
-    expect(result).toEqual({
-      sessionId: updateData.sessionId,
-      jobId: "resume-job-1",
-    });
+    expect(mockResume).toHaveBeenCalledWith({ chatId });
+    expect(result).toEqual({ sessionId: chatId, jobId: "resume-job-1" });
   });
 
-  test("stops an Assistant session", async () => {
-    mockStop.mockResolvedValueOnce({
-      data: { data: { success: true }, status: "success" },
-    });
+  test("stops a chat", async () => {
+    mockStop.mockResolvedValueOnce({ data: { success: true } });
 
-    const result = await createTestClient().assistant.stop(
-      updateData.sessionId,
-    );
+    const result = await createTestClient().assistant.stop(chatId);
 
-    expect(mockStop).toHaveBeenCalledWith({ sessionId: updateData.sessionId });
+    expect(mockStop).toHaveBeenCalledWith({ chatId });
     expect(result).toEqual({ success: true });
   });
 
   test("propagates generated API errors", async () => {
-    mockPauseState.mockRejectedValueOnce(new Error("manager unavailable"));
+    mockReadPauseState.mockRejectedValueOnce(new Error("manager unavailable"));
 
     await expect(
-      createTestClient().assistant.getPauseState(updateData.sessionId),
+      createTestClient().assistant.getPauseState(chatId),
     ).rejects.toThrow("manager unavailable");
   });
 });

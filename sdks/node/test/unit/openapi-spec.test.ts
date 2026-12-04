@@ -25,12 +25,30 @@ describe("published OpenAPI source", () => {
     );
   });
 
-  test("includes workflow Assistant message history", () => {
+  test("includes the v6 agent chats used by client.chats and client.assistant", () => {
     const spec = JSON.parse(readFileSync(specPath, "utf8"));
+    const operationIds = Object.entries(spec.paths)
+      .filter(([path]) => path.startsWith("/v6/agent/chats"))
+      .flatMap(([, operations]) =>
+        Object.values(operations as Record<string, { operationId: string }>),
+      )
+      .map((operation) => operation.operationId)
+      .sort();
 
-    expect(
-      spec.paths["/v5/agent/workflows/{workflowId}/timeline"].get.operationId,
-    ).toBe("v5AgentWorkflowAssistantTimeline");
+    expect(operationIds).toEqual([
+      "answer",
+      "deleteChat",
+      "interrupt",
+      "listChats",
+      "readChat",
+      "readPauseState",
+      "readStrategy",
+      "readTimeline",
+      "resume",
+      "sendMessage",
+      "startChat",
+      "stop",
+    ]);
   });
 
   test("no longer includes the retired Inbox operations", () => {
