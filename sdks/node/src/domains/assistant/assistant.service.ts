@@ -1,133 +1,148 @@
 import { KadoaSdkException } from "../../runtime/exceptions";
+import type { StartedChat } from "../chats/chats.acl";
+import type { ChatsService } from "../chats/chats.service";
 import type {
-  AgentApiInterface,
-  AssistantControlResult,
   AssistantExtractionStrategy,
+  AssistantInterruptResult,
   AssistantPauseState,
   AssistantQuestionAnswerInput,
   AssistantQuestionAnswerResult,
   AssistantResumeAccepted,
+  AssistantStopResult,
   CreateRealtimeWorkflowInput,
   RealtimeWorkflowCreationAccepted,
+  WorkflowAssistantAccepted,
   WorkflowAssistantTimeline,
   WorkflowAssistantTimelineInput,
   WorkflowAssistantUpdateAccepted,
   WorkflowAssistantUpdateInput,
 } from "./assistant.acl";
 
+/**
+ * The agent, addressed by workflow. Every call goes through the chats API
+ * (`client.chats`); a `sessionId` here is a chat id.
+ */
 export class AssistantService {
-  constructor(private readonly agentApi: AgentApiInterface) {}
+  constructor(private readonly chats: ChatsService) {}
 
   async createRealtimeWorkflow(
     input: CreateRealtimeWorkflowInput,
   ): Promise<RealtimeWorkflowCreationAccepted> {
-    const response = await this.agentApi.v5AgentPrompt({
-      agentPromptRequest: {
-        prompt: input.instructions,
+    const started = await this.chats.start({
+      scope: "workflow",
+      prompt: input.instructions,
+      newWorkflow: {
         productType: "realtime",
-        notificationChannelIds:
-          input.notificationChannelIds as unknown as Set<string>,
+        notificationChannelIds: input.notificationChannelIds,
         ...(input.tags != null && { tags: input.tags }),
-        ...(input.newSessionId != null && { newSessionId: input.newSessionId }),
       },
+      ...(input.newSessionId != null && { idempotencyKey: input.newSessionId }),
     });
-    const data = response.data?.data;
-
-    if (
-      !data?.workflowId ||
-      !data.sessionId ||
-      !data.threadId ||
-      !Object.keys(data ?? {}).includes("jobId") ||
-      data.jobId === undefined
-    ) {
-      throw new KadoaSdkException(
-        "Realtime Assistant creation response is missing required identifiers",
-        {
-          code: "INTERNAL_ERROR",
-          details: { response: response.data },
-        },
-      );
-    }
-
-    return data;
+    return toWorkflowAccepted(
+      started,
+      "Realtime Assistant creation response is missing required identifiers",
+    );
   }
 
+  /** Continues the workflow's chat, or starts it when the workflow has none. */
   async requestWorkflowUpdate(
     workflowId: string,
     input: WorkflowAssistantUpdateInput,
   ): Promise<WorkflowAssistantUpdateAccepted> {
-    const response = await this.agentApi.v5AgentWorkflowAssistantMessage({
+    const started = await this.chats.start({
+      scope: "workflow",
       workflowId,
-      workflowAssistantMessageRequest: {
-        prompt: input.instructions,
-        ...(input.threadId != null && { threadId: input.threadId }),
-      },
+      prompt: input.instructions,
+      ...(input.threadId != null && { threadId: input.threadId }),
     });
-    const data = response.data?.data;
-
-    if (!data?.workflowId || !data.sessionId || !data.threadId) {
-      throw new KadoaSdkException(
-        "Workflow Assistant update response is missing required identifiers",
-        {
-          code: "INTERNAL_ERROR",
-          details: { workflowId, response: response.data },
-        },
-      );
-    }
-
-    return data;
+    return toWorkflowAccepted(
+      started,
+      "Workflow Assistant update response is missing required identifiers",
+      { workflowId },
+    );
   }
 
   async getTimeline(
     workflowId: string,
     input: WorkflowAssistantTimelineInput = {},
   ): Promise<WorkflowAssistantTimeline> {
-    const response = await this.agentApi.v5AgentWorkflowAssistantTimeline({
+    const chat = await this.chats.findWorkflowChat(workflowId);
+    if (!chat) {
+      throw new KadoaSdkException("The workflow has no Assistant chat yet", {
+        code: "NOT_FOUND",
+        details: { workflowId },
+      });
+    }
+    const timeline = await this.chats.getTimeline(chat.id, input);
+    return {
       workflowId,
-      ...(input.cursor != null && { cursor: input.cursor }),
-      ...(input.limit != null && { limit: input.limit }),
-    });
-    return response.data.data;
+      sessionId: chat.id,
+      items: timeline.items,
+      pagination: timeline.pagination,
+    };
   }
 
   async getPauseState(sessionId: string): Promise<AssistantPauseState> {
-    const response = await this.agentApi.v5AgentPauseState({ sessionId });
-    return response.data.data;
+    return (await this.chats.getPauseState(sessionId)) as AssistantPauseState;
   }
 
   async answerQuestion(
     input: AssistantQuestionAnswerInput,
   ): Promise<AssistantQuestionAnswerResult> {
-    const response = await this.agentApi.v5AgentAnswer({
-      assistantAnswerRequest: {
-        sessionId: input.sessionId,
-        questionId: input.questionId,
-        answers: input.answers,
-        ...(input.threadId != null && { threadId: input.threadId }),
-      },
+    await this.chats.answer(input.sessionId, {
+      questionId: input.questionId,
+      answers: input.answers,
+      ...(input.threadId != null && { threadId: input.threadId }),
     });
-    return response.data.data;
+    return { success: true };
   }
 
   async getStrategy(
     sessionId: string,
   ): Promise<AssistantExtractionStrategy | null> {
-    const response = await this.agentApi.v5AgentStrategy({ sessionId });
-    return response.data.data.strategy;
+    return this.chats.getStrategy(sessionId);
   }
 
-  async interrupt(sessionId: string): Promise<AssistantControlResult> {
-    const response = await this.agentApi.v5AgentInterrupt({ sessionId });
-    return response.data.data;
+  async interrupt(sessionId: string): Promise<AssistantInterruptResult> {
+    const result = await this.chats.interrupt(sessionId);
+    return { success: true, ...result };
   }
 
   async resume(sessionId: string): Promise<AssistantResumeAccepted> {
-    const response = await this.agentApi.v5AgentResume({ sessionId });
-    return response.data.data;
+    const result = await this.chats.resume(sessionId);
+    return { sessionId: result.chatId, jobId: result.jobId };
   }
 
-  async stop(sessionId: string): Promise<AssistantControlResult> {
-    const response = await this.agentApi.v5AgentStop({ sessionId });
-    return response.data.data;
+  async stop(sessionId: string): Promise<AssistantStopResult> {
+    return this.chats.stop(sessionId);
   }
+}
+
+function toWorkflowAccepted(
+  started: StartedChat | undefined,
+  message: string,
+  details: Record<string, unknown> = {},
+): WorkflowAssistantAccepted {
+  if (
+    !started?.chatId ||
+    !started.workflowId ||
+    !started.threadId ||
+    started.jobId === undefined
+  ) {
+    throw new KadoaSdkException(message, {
+      code: "INTERNAL_ERROR",
+      details: { ...details, response: started },
+    });
+  }
+
+  return {
+    workflowId: started.workflowId,
+    sessionId: started.chatId,
+    threadId: started.threadId,
+    jobId: started.jobId,
+    ...(started.inputEventId != null && {
+      inputEventId: started.inputEventId,
+    }),
+    existed: started.existed,
+  };
 }

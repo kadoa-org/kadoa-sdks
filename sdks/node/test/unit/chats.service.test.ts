@@ -1,0 +1,238 @@
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+
+mock.module("../../src/runtime/utils/version-check", () => ({
+  checkForUpdates: () => Promise.resolve(),
+}));
+
+import { KadoaClient } from "../../src/client/kadoa-client";
+
+const mocks = {
+  startChat: mock(),
+  listChats: mock(),
+  readChat: mock(),
+  deleteChat: mock(),
+  sendMessage: mock(),
+  readTimeline: mock(),
+  readPauseState: mock(),
+  answer: mock(),
+  readStrategy: mock(),
+  interrupt: mock(),
+  resume: mock(),
+  stop: mock(),
+};
+
+function createTestClient(): KadoaClient {
+  const client = new KadoaClient({ apiKey: "tk-test" });
+  Object.assign(client.apis.agentChats, mocks);
+  return client;
+}
+
+const workflowId = "11111111-1111-4111-8111-111111111111";
+const chatId = "22222222-2222-4222-8222-222222222222";
+const threadId = "33333333-3333-4333-8333-333333333333";
+
+const chat = {
+  id: chatId,
+  scope: "workspace" as const,
+  workflowId: null,
+  threadId,
+  status: "idle" as const,
+  title: "Compare my monitors",
+  createdAt: "2026-07-28T10:00:00.000Z",
+  lastActiveAt: "2026-07-28T10:05:00.000Z",
+};
+
+const acceptedMessage = {
+  chatId,
+  threadId,
+  workflowId: null,
+  inputEventId: "event-1",
+  jobId: "job-1",
+};
+
+describe("ChatsService", () => {
+  beforeEach(() => {
+    for (const fn of Object.values(mocks)) fn.mockReset();
+  });
+
+  test("uses the v6 chats API", () => {
+    expect(createTestClient().apis.agentChats.constructor.name).toBe(
+      "AgentChatsApi",
+    );
+  });
+
+  test("starts a Workspace chat", async () => {
+    mocks.startChat.mockResolvedValueOnce({
+      data: { ...acceptedMessage, existed: false },
+    });
+
+    const result = await createTestClient().chats.start({
+      scope: "workspace",
+      prompt: "Which of my monitors failed this week?",
+      idempotencyKey: chatId,
+    });
+
+    expect(mocks.startChat).toHaveBeenCalledWith({
+      startChatRequest: {
+        scope: "workspace",
+        prompt: "Which of my monitors failed this week?",
+        idempotencyKey: chatId,
+      },
+    });
+    expect(result).toEqual({ ...acceptedMessage, existed: false });
+  });
+
+  test("starts a new workflow from a template", async () => {
+    mocks.startChat.mockResolvedValueOnce({
+      data: { ...acceptedMessage, workflowId, existed: false },
+    });
+
+    await createTestClient().chats.start({
+      scope: "workflow",
+      prompt: "Track job postings on https://example.com/careers",
+      newWorkflow: {
+        templateId: "44444444-4444-4444-8444-444444444444",
+        templateVersion: 2,
+        questionsDisabled: true,
+      },
+    });
+
+    expect(mocks.startChat).toHaveBeenCalledWith({
+      startChatRequest: {
+        scope: "workflow",
+        prompt: "Track job postings on https://example.com/careers",
+        newWorkflow: {
+          templateId: "44444444-4444-4444-8444-444444444444",
+          templateVersion: 2,
+          questionsDisabled: true,
+        },
+      },
+    });
+  });
+
+  test("lists chats by scope with pagination", async () => {
+    mocks.listChats.mockResolvedValueOnce({
+      data: { chats: [chat], nextCursor: "next" },
+    });
+
+    const result = await createTestClient().chats.list({
+      scope: "workspace",
+      limit: 10,
+      cursor: "first",
+    });
+
+    expect(mocks.listChats).toHaveBeenCalledWith({
+      scope: "workspace",
+      limit: 10,
+      cursor: "first",
+    });
+    expect(result).toEqual({ chats: [chat], nextCursor: "next" });
+  });
+
+  test("finds a workflow's chat, or null when it has none", async () => {
+    const workflowChat = { ...chat, scope: "workflow" as const, workflowId };
+    mocks.listChats
+      .mockResolvedValueOnce({
+        data: { chats: [workflowChat], nextCursor: null },
+      })
+      .mockResolvedValueOnce({ data: { chats: [], nextCursor: null } });
+    const client = createTestClient();
+
+    expect(await client.chats.findWorkflowChat(workflowId)).toEqual(
+      workflowChat,
+    );
+    expect(await client.chats.findWorkflowChat(workflowId)).toBeNull();
+    expect(mocks.listChats).toHaveBeenCalledWith({ workflowId, limit: 1 });
+  });
+
+  test("reads and deletes a chat", async () => {
+    mocks.readChat.mockResolvedValueOnce({ data: chat });
+    mocks.deleteChat.mockResolvedValueOnce({ data: undefined, status: 204 });
+    const client = createTestClient();
+
+    expect(await client.chats.get(chatId)).toEqual(chat);
+    expect(await client.chats.delete(chatId)).toBeUndefined();
+    expect(mocks.readChat).toHaveBeenCalledWith({ chatId });
+    expect(mocks.deleteChat).toHaveBeenCalledWith({ chatId });
+  });
+
+  test("sends a message to a chat", async () => {
+    mocks.sendMessage.mockResolvedValueOnce({ data: acceptedMessage });
+
+    const result = await createTestClient().chats.sendMessage(chatId, {
+      prompt: "Also include the salary",
+      threadId,
+      idempotencyKey: "55555555-5555-4555-8555-555555555555",
+    });
+
+    expect(mocks.sendMessage).toHaveBeenCalledWith({
+      chatId,
+      sendMessageRequest: {
+        prompt: "Also include the salary",
+        threadId,
+        idempotencyKey: "55555555-5555-4555-8555-555555555555",
+      },
+    });
+    expect(result).toEqual(acceptedMessage);
+  });
+
+  test("reads a chat's timeline", async () => {
+    const timeline = {
+      items: [
+        {
+          kind: "assistant_message" as const,
+          id: "1-0",
+          time: "2026-07-28T10:00:00.000Z",
+          role: "assistant" as const,
+          text: "Done.",
+        },
+      ],
+      pagination: { nextCursor: null, hasMore: false },
+    };
+    mocks.readTimeline.mockResolvedValueOnce({ data: timeline });
+
+    const result = await createTestClient().chats.getTimeline(chatId, {
+      limit: 50,
+    });
+
+    expect(mocks.readTimeline).toHaveBeenCalledWith({ chatId, limit: 50 });
+    expect(result).toEqual(timeline);
+  });
+
+  test("answers the open question", async () => {
+    mocks.answer.mockResolvedValueOnce({ data: undefined, status: 204 });
+
+    await createTestClient().chats.answer(chatId, {
+      questionId: "question-1",
+      answers: { "0": "Use the US store." },
+    });
+
+    expect(mocks.answer).toHaveBeenCalledWith({
+      chatId,
+      answerRequest: {
+        questionId: "question-1",
+        answers: { "0": "Use the US store." },
+      },
+    });
+  });
+
+  test("controls a chat's turn", async () => {
+    mocks.interrupt.mockResolvedValueOnce({
+      data: { delivery: "already_paused" },
+    });
+    mocks.resume.mockResolvedValueOnce({ data: { chatId, jobId: null } });
+    mocks.stop.mockResolvedValueOnce({
+      data: { success: true, delivery: "episode_stale" },
+    });
+    const client = createTestClient();
+
+    expect(await client.chats.interrupt(chatId)).toEqual({
+      delivery: "already_paused",
+    });
+    expect(await client.chats.resume(chatId)).toEqual({ chatId, jobId: null });
+    expect(await client.chats.stop(chatId)).toEqual({
+      success: true,
+      delivery: "episode_stale",
+    });
+  });
+});
