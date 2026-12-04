@@ -2,6 +2,7 @@ import type { AxiosInstance } from "axios";
 import {
   ActivityApi,
   AgentApi,
+  AgentChatsApi,
   type BaseAPI,
   Configuration,
   DataQualityApi,
@@ -59,6 +60,10 @@ export class ApiRegistry {
 
   get agent(): AgentApi {
     return this.get(AgentApi);
+  }
+
+  get agentChats(): AgentChatsApi {
+    return this.get(AgentChatsApi);
   }
 
   get schemas(): SchemasApi {

@@ -523,7 +523,31 @@ const created = await client.assistant.createRealtimeWorkflow({
 console.log(created.workflowId);
 ```
 
-For an existing workflow, use `client.assistant.requestWorkflowUpdate(workflowId, { instructions })`. Read the customer-visible conversation with `getTimeline(workflowId)`, and use `getPauseState()`, `answerQuestion()`, `interrupt()`, `resume()`, or `stop()` with the returned session ID when needed. This Assistant domain is not available in the Python SDK.
+For an existing workflow, use `client.assistant.requestWorkflowUpdate(workflowId, { instructions })`. Read the customer-visible conversation with `getTimeline(workflowId)`, and use `getPauseState()`, `answerQuestion()`, `interrupt()`, `resume()`, or `stop()` with the returned session ID when needed. The session ID is the chat ID. This Assistant domain is not available in the Python SDK.
+
+## Agent Chats (Node.js only)
+
+`client.assistant` runs on the agent chats API (`/v6/agent/chats`). Use `client.chats` to work with chats directly. A Workflow chat belongs to one workflow and its team. A Workspace chat belongs to the person who started it. API keys reach Workflow chats only; Workspace chats need a client created with `bearerToken`.
+
+```typescript
+// Continue a workflow's chat, or start it if the workflow has none
+const started = await client.chats.start({
+  scope: 'workflow',
+  workflowId: 'workflow-id',
+  prompt: 'Include the product SKU.',
+});
+
+// Follow up, retrying safely with the same idempotency key
+await client.chats.sendMessage(started.chatId, {
+  prompt: 'Keep paginating until there are no more products.',
+  idempotencyKey: crypto.randomUUID(),
+});
+
+const timeline = await client.chats.getTimeline(started.chatId, { limit: 50 });
+const chat = await client.chats.findWorkflowChat('workflow-id');
+```
+
+Pass `newWorkflow: { productType, templateId, templateVersion, ... }` instead of `workflowId` to create a workflow with its chat. `client.chats` also provides `list()`, `get()`, `delete()`, `getPauseState()`, `answer()`, `getStrategy()`, `interrupt()`, `resume()`, and `stop()`.
 
 ## Personal Inbox (Node.js only)
 
