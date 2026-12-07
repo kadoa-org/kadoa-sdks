@@ -8,7 +8,6 @@
 // Domain Services & Types
 // ============================================================================
 export * from "./domains/activity";
-export * from "./domains/assistant";
 export * from "./domains/changes";
 export * from "./domains/chats";
 export * from "./domains/data-quality";

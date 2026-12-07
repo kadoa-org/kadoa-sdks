@@ -510,44 +510,27 @@ await client.workflow.delete("workflow-id");
 > [!NOTE]
 > `client.workflow.cancel(id)` still calls the delete endpoint for backward compatibility, but it now logs a deprecation warning. Use `client.workflow.delete(id)` going forward.
 
-## Workflow Assistant (Node.js only)
-
-Use the Workflow Assistant to create a realtime workflow from instructions. It requires notification channel IDs that have already been configured for the workspace.
-
-```typescript
-const created = await client.assistant.createRealtimeWorkflow({
-  instructions: 'Monitor product prices and alert me when they change.',
-  notificationChannelIds: ['channel-id'],
-});
-
-console.log(created.workflowId);
-```
-
-For an existing workflow, use `client.assistant.requestWorkflowUpdate(workflowId, { instructions })`. Read the customer-visible conversation with `getTimeline(workflowId)`, and use `getPauseState()`, `answerQuestion()`, `interrupt()`, `resume()`, or `stop()` with the returned session ID when needed. The session ID is the chat ID. This Assistant domain is not available in the Python SDK.
-
 ## Agent Chats (Node.js only)
 
-`client.assistant` runs on the agent chats API (`/v6/agent/chats`). Use `client.chats` to work with chats directly. A Workflow chat belongs to one workflow and its team. A Workspace chat belongs to the person who started it. API keys reach Workflow chats only; Workspace chats need a client created with `bearerToken`.
+Use `client.chats.start()` to send a prompt to the agent. A workflow chat belongs to a workflow and its team. To create a realtime workflow with its chat, pass `newWorkflow` and the notification channel IDs configured for your workspace.
 
 ```typescript
-// Continue a workflow's chat, or start it if the workflow has none
-const started = await client.chats.start({
+const { chatId, workflowId } = await client.chats.start({
   scope: 'workflow',
-  workflowId: 'workflow-id',
-  prompt: 'Include the product SKU.',
+  prompt: 'Monitor product prices and alert me when they change.',
+  newWorkflow: {
+    productType: 'realtime',
+    notificationChannelIds: ['channel-id'],
+  },
 });
 
-// Follow up, retrying safely with the same idempotency key
-await client.chats.sendMessage(started.chatId, {
-  prompt: 'Keep paginating until there are no more products.',
-  idempotencyKey: crypto.randomUUID(),
-});
-
-const timeline = await client.chats.getTimeline(started.chatId, { limit: 50 });
-const chat = await client.chats.findWorkflowChat('workflow-id');
+await client.chats.sendMessage(chatId, { prompt: 'Include the product SKU.' });
+const timeline = await client.chats.getTimeline(chatId, { limit: 50 });
 ```
 
-Pass `newWorkflow: { productType, templateId, templateVersion, ... }` instead of `workflowId` to create a workflow with its chat. `client.chats` also provides `list()`, `get()`, `delete()`, `getPauseState()`, `answer()`, `getStrategy()`, `interrupt()`, `resume()`, and `stop()`.
+For an existing workflow, call `client.chats.start({ scope: 'workflow', workflowId, prompt })`. To look up its chat without sending a prompt, call `client.chats.list({ workflowId })`.
+
+To open a personal workspace chat, create the client with `bearerToken` and call `client.chats.start({ scope: 'workspace', prompt })`. API keys can access workflow chats only.
 
 ## Personal Inbox (Node.js only)
 

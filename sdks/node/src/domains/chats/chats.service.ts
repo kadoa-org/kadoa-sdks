@@ -45,19 +45,8 @@ export class ChatsService {
    * Workflow chats (`scope: "workflow"`), or one workflow's chat (`workflowId`).
    */
   async list(input: ListChatsInput): Promise<ChatPage> {
-    const response = await this.chatsApi.listChats({
-      ...(input.scope != null && { scope: input.scope }),
-      ...(input.workflowId != null && { workflowId: input.workflowId }),
-      ...(input.limit != null && { limit: input.limit }),
-      ...(input.cursor != null && { cursor: input.cursor }),
-    });
+    const response = await this.chatsApi.listChats(input);
     return response.data;
-  }
-
-  /** The workflow's chat, or null when the workflow has none yet. */
-  async findWorkflowChat(workflowId: string): Promise<Chat | null> {
-    const page = await this.list({ workflowId, limit: 1 });
-    return page.chats[0] ?? null;
   }
 
   async get(chatId: string): Promise<Chat> {

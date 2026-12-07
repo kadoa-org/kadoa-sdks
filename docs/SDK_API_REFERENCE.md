@@ -13,7 +13,6 @@ For product behavior and HTTP endpoint details, use the canonical [Kadoa documen
 | Schemas | `SchemasService`, `SchemaBuilder` | `SchemasService`, `SchemaBuilder` |
 | Workflows | `WorkflowsCoreService`; includes `listWorkflowRuns()` | `WorkflowsCoreService`; no `list_workflow_runs()` |
 | Templates | `TemplatesService` | `TemplatesService` |
-| Workflow Assistant | `AssistantService` | Not available |
 | Agent Chats | `ChatsService` | Not available |
 | Personal Inbox | `InboxService` | Not available |
 | Notifications | 3 services + `NotificationDomain` | 3 services + `NotificationDomain` |
@@ -143,11 +142,11 @@ Both SDKs can create a workflow from a published template. The template owns `en
 
 `client.workflow.listWorkflowRuns(workflowId, { page, limit, status })` returns paginated run history. `status` accepts `success`, `failed`, or `in_progress`. The Python SDK does not expose this helper.
 
-## 5. Workflow Assistant (Node.js only)
+## 5. Agent Chats (Node.js only)
 
-`client.assistant` is available only in the Node.js SDK. Use `createRealtimeWorkflow({ instructions, notificationChannelIds, tags?, newSessionId? })` to create a realtime workflow. For existing workflows, use `requestWorkflowUpdate(workflowId, { instructions, threadId? })` and `getTimeline(workflowId, { cursor?, limit? })`. The service also provides `getPauseState()`, `answerQuestion()`, `getStrategy()`, `interrupt()`, `resume()`, and `stop()`, which take the session ID (the chat ID).
+`client.chats.start()` accepts a prompt and a scope. For a workflow chat, pass `scope: "workflow"` with an existing `workflowId` or a `newWorkflow` configuration. For a personal workspace chat, pass `scope: "workspace"` and authenticate with a bearer token.
 
-`client.assistant` runs on the agent chats API (`/v6/agent/chats`). `client.chats` (`ChatsService`) exposes that API directly: `start()` for a Workspace chat, an existing workflow's chat, or a new workflow with its chat; `list()`, `findWorkflowChat()`, `get()`, `delete()`, `sendMessage()`, `getTimeline()`, `getPauseState()`, `answer()`, `getStrategy()`, `interrupt()`, `resume()`, and `stop()`. Workspace chats need a client created with `bearerToken`; API keys reach Workflow chats only.
+Use the returned `chatId` with `get()`, `sendMessage()`, `getTimeline()`, `getPauseState()`, `answer()`, `getStrategy()`, `interrupt()`, `resume()`, `stop()`, and `delete()`. Use `list({ workflowId })` to look up a workflow’s chat or `list({ scope })` to browse chats.
 
 ## 6. Personal Inbox (Node.js only)
 

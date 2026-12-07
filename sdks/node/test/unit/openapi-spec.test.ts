@@ -25,7 +25,7 @@ describe("published OpenAPI source", () => {
     );
   });
 
-  test("includes the v6 agent chats used by client.chats and client.assistant", () => {
+  test("includes the v6 agent chats used by client.chats", () => {
     const spec = JSON.parse(readFileSync(specPath, "utf8"));
     const operationIds = Object.entries(spec.paths)
       .filter(([path]) => path.startsWith("/v6/agent/chats"))

@@ -2,7 +2,6 @@ import type { AxiosInstance } from "axios";
 import axios, { AxiosError } from "axios";
 import { v4 } from "uuid";
 import { ActivityService } from "../domains/activity/activity.service";
-import { AssistantService } from "../domains/assistant";
 import { ChangesService } from "../domains/changes/changes.service";
 import { ChatsService } from "../domains/chats";
 import { DataQualityService } from "../domains/data-quality/data-quality.service";
@@ -78,7 +77,6 @@ export function createAxiosInstance(params: {
 
 export function createClientDomains(params: { client: KadoaClient }): {
   activity: ActivityService;
-  assistant: AssistantService;
   changes: ChangesService;
   chats: ChatsService;
   dataQuality: DataQualityService;
@@ -100,7 +98,6 @@ export function createClientDomains(params: { client: KadoaClient }): {
   const activityService = new ActivityService(client);
   const supportService = new SupportService(client);
   const chatsService = new ChatsService(client.apis.agentChats);
-  const assistantService = new AssistantService(chatsService);
   const changesService = new ChangesService(client);
   const dataQualityService = new DataQualityService(client);
   const userService = new UserService(client);
@@ -147,7 +144,6 @@ export function createClientDomains(params: { client: KadoaClient }): {
 
   return {
     activity: activityService,
-    assistant: assistantService,
     chats: chatsService,
     support: supportService,
     changes: changesService,

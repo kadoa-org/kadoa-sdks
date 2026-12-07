@@ -129,20 +129,34 @@ describe("ChatsService", () => {
     expect(result).toEqual({ chats: [chat], nextCursor: "next" });
   });
 
-  test("finds a workflow's chat, or null when it has none", async () => {
-    const workflowChat = { ...chat, scope: "workflow" as const, workflowId };
-    mocks.listChats
-      .mockResolvedValueOnce({
-        data: { chats: [workflowChat], nextCursor: null },
-      })
-      .mockResolvedValueOnce({ data: { chats: [], nextCursor: null } });
-    const client = createTestClient();
+  test("lists chats for one workflow", async () => {
+    const page = { chats: [], nextCursor: null };
+    mocks.listChats.mockResolvedValueOnce({ data: page });
+    expect(await createTestClient().chats.list({ workflowId })).toEqual(page);
+    expect(mocks.listChats).toHaveBeenCalledWith({ workflowId });
+  });
 
-    expect(await client.chats.findWorkflowChat(workflowId)).toEqual(
-      workflowChat,
-    );
-    expect(await client.chats.findWorkflowChat(workflowId)).toBeNull();
-    expect(mocks.listChats).toHaveBeenCalledWith({ workflowId, limit: 1 });
+  test("starts a chat on an existing workflow", async () => {
+    const accepted = { ...acceptedMessage, workflowId, existed: true };
+    mocks.startChat.mockResolvedValueOnce({ data: accepted });
+    const input = {
+      scope: "workflow" as const,
+      workflowId,
+      prompt: "Include salary.",
+    };
+    expect(await createTestClient().chats.start(input)).toEqual(accepted);
+    expect(mocks.startChat).toHaveBeenCalledWith({ startChatRequest: input });
+  });
+
+  test("reads pause state and strategy by chat ID", async () => {
+    const state = { paused: false, pause: null, pendingQuestion: null };
+    mocks.readPauseState.mockResolvedValueOnce({ data: state });
+    mocks.readStrategy.mockResolvedValueOnce({ data: { strategy: null } });
+    const { chats } = createTestClient();
+    expect(await chats.getPauseState(chatId)).toEqual(state);
+    expect(await chats.getStrategy(chatId)).toBeNull();
+    expect(mocks.readPauseState).toHaveBeenCalledWith({ chatId });
+    expect(mocks.readStrategy).toHaveBeenCalledWith({ chatId });
   });
 
   test("reads and deletes a chat", async () => {

@@ -1,6 +1,5 @@
 export type {
   AcceptedChatMessage,
-  AgentChatsApiInterface,
   Chat,
   ChatAnswerInput,
   ChatInterruptResult,
