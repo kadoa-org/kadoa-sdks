@@ -47,39 +47,23 @@ export interface BillingPeriod {
 }
 
 export interface WorkspaceQuotas {
+  /** The workspace the quotas were requested for. */
   workspaceId: string;
-  workspaceType: WorkspaceType;
   /** Org-level billing model; null for a standalone team. */
   billingModel: UsageBillingModel | null;
   limits: {
     /** Contracted workflow slots (0 when no quota row exists). */
     workflowSlots: number;
-    /** Contracted extracted rows (0 when no quota row exists). */
-    extractedRows: number;
   };
   used: {
-    /** Non-deleted workflows in the commercial scope. */
-    totalWorkflows: number;
     /** Active billing model: ACTIVE workflows with an enabled schedule plus ACTIVE realtime monitors. */
     activeWorkflows: number;
     /** Weighted slots for activeWorkflows. */
     activeWorkflowSlots: number;
-    /** Distinct workflows that ran successfully in the trailing 35 days or are live monitors. */
-    active35Workflows: number;
     /** Approved billing model: distinct workflows that ran successfully inside the current billing period. Null without a billing period. */
     contractActiveWorkflows: number | null;
-    /** Weighted slots for contractActiveWorkflows. */
-    contractActiveWorkflowSlots: number | null;
-    /** contractActiveWorkflows for the previous billing period. */
-    previousContractActiveWorkflows: number | null;
-    previousContractActiveWorkflowSlots: number | null;
-    /** Rows extracted by successful non-preview runs inside the current billing period. Null without a billing period. */
-    extractedRowsThisPeriod: number | null;
-    /** All-time cumulative extracted rows (ledger snapshot). */
-    extractedRowsAllTime: number;
   };
   billingPeriod: BillingPeriod | null;
-  previousBillingPeriod: Omit<BillingPeriod, "renewalDate"> | null;
 }
 
 export interface UsageWorkflow {
@@ -176,37 +160,26 @@ export function mapWorkspaceDetails(
 
 export function mapQuotas(
   raw: V5WorkspacesWorkspaceIdQuotasGet200Response,
+  workspaceId: string,
 ): WorkspaceQuotas {
   const workspace = raw.workspace;
-  if (!workspace?.id || !workspace.type) {
+  if (!workspace) {
     throw new Error("Workspace quotas response has no workspace");
   }
   const available = workspace.availableQuotas ?? {};
   const used = workspace.usedQuotas ?? {};
   const period = workspace.billingPeriod ?? null;
-  const previous = workspace.previousBillingPeriod ?? null;
   return {
-    workspaceId: workspace.id,
-    workspaceType: workspace.type as WorkspaceType,
+    workspaceId,
     billingModel:
       (workspace.billingType as UsageBillingModel | null | undefined) ?? null,
     limits: {
       workflowSlots: available.activeWorkflows ?? 0,
-      extractedRows: available.maxExtractedRows ?? 0,
     },
     used: {
-      totalWorkflows: used.currentTotalWorkflows ?? 0,
       activeWorkflows: used.currentBillingActiveWorkflows ?? 0,
       activeWorkflowSlots: used.currentBillingActiveSlots ?? 0,
-      active35Workflows: used.currentActive35Workflows ?? 0,
       contractActiveWorkflows: used.currentContractActiveWorkflows ?? null,
-      contractActiveWorkflowSlots: used.currentContractActiveSlots ?? null,
-      previousContractActiveWorkflows:
-        used.previousContractActiveWorkflows ?? null,
-      previousContractActiveWorkflowSlots:
-        used.previousContractActiveSlots ?? null,
-      extractedRowsThisPeriod: used.currentPeriodExtractedRows ?? null,
-      extractedRowsAllTime: used.currentExtractedRows ?? 0,
     },
     billingPeriod:
       period?.start && period.end
@@ -215,10 +188,6 @@ export function mapQuotas(
             end: period.end,
             renewalDate: period.renewalDate ?? null,
           }
-        : null,
-    previousBillingPeriod:
-      previous?.start && previous.end
-        ? { start: previous.start, end: previous.end }
         : null,
   };
 }
