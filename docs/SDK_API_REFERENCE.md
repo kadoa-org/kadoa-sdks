@@ -144,9 +144,9 @@ Both SDKs can create a workflow from a published template. The template owns `en
 
 ## 5. Agent Chats (Node.js only)
 
-`client.chats.start()` accepts a prompt and a scope. For a workflow chat, pass `scope: "workflow"` with an existing `workflowId` or a `newWorkflow` configuration. For a personal workspace chat, pass `scope: "workspace"` and authenticate with a bearer token.
+`client.chats.start()` accepts a prompt and a scope. For a workflow chat, pass `scope: "workflow"` with a legacy workflow’s `workflowId` or a `newWorkflow` configuration. For a personal workspace chat, pass `scope: "workspace"` and authenticate with a bearer token.
 
-Use the returned `chatId` with `get()`, `sendMessage()`, `getTimeline()`, `getPauseState()`, `answer()`, `getStrategy()`, `interrupt()`, `resume()`, `stop()`, and `delete()`. Use `list({ workflowId })` to look up a workflow’s chat or `list({ scope })` to browse chats.
+Keep the returned `chatId` for `get()`, `sendMessage()`, `getTimeline()`, `getPauseState()`, `answer()`, `getStrategy()`, `interrupt()`, `resume()`, `stop()`, and `delete()`. Use `list({ scope })` to browse chats. Lookup by `list({ workflowId })` works for legacy workflows. For next-generation workflows it returns HTTP 409 (`NOT_SUPPORTED_FOR_WORKFLOW`).
 
 ## 6. Personal Inbox (Node.js only)
 

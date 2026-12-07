@@ -27,14 +27,14 @@ export class ChatsService {
   constructor(private readonly chatsApi: AgentChatsApiInterface) {}
 
   /**
-   * Opens a chat: a Workspace chat, the chat of an existing workflow (started
+   * Opens a chat: a Workspace chat, the chat of an existing legacy workflow (started
    * when it has none), or a new workflow with its chat. The work continues
-   * after the answer.
+   * after the answer. Keep the returned `chatId` for follow-up calls.
    */
   async start(input: StartChatInput): Promise<StartedChat> {
     const response = await this.chatsApi.startChat({
       // The generated model merges the request's anyOf branches into one
-      // shape that requires every branch's fields; the input union is exact.
+      // shape that requires both workflowId and newWorkflow.
       startChatRequest: input as unknown as StartChatRequest,
     });
     return response.data;
@@ -42,7 +42,8 @@ export class ChatsService {
 
   /**
    * Lists the Workspace chats you opened (`scope: "workspace"`), the team's
-   * Workflow chats (`scope: "workflow"`), or one workflow's chat (`workflowId`).
+   * Workflow chats (`scope: "workflow"`), or a legacy workflow's chat
+   * (`workflowId`). Lookup by next-generation workflow ID returns HTTP 409.
    */
   async list(input: ListChatsInput): Promise<ChatPage> {
     const response = await this.chatsApi.listChats(input);

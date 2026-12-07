@@ -528,7 +528,9 @@ await client.chats.sendMessage(chatId, { prompt: 'Include the product SKU.' });
 const timeline = await client.chats.getTimeline(chatId, { limit: 50 });
 ```
 
-For an existing workflow, call `client.chats.start({ scope: 'workflow', workflowId, prompt })`. To look up its chat without sending a prompt, call `client.chats.list({ workflowId })`.
+Keep the `chatId` returned by `start()` for follow-up messages and timeline reads. If you need to recover a next-generation workflow’s chat ID, browse `client.chats.list({ scope: 'workflow' })` and use the matching chat’s `id`.
+
+For a legacy workflow, you can also send a prompt with `client.chats.start({ scope: 'workflow', workflowId, prompt })` or look up its chat with `client.chats.list({ workflowId })`. Both calls return HTTP 409 (`NOT_SUPPORTED_FOR_WORKFLOW`) when given a next-generation workflow ID.
 
 To open a personal workspace chat, create the client with `bearerToken` and call `client.chats.start({ scope: 'workspace', prompt })`. API keys can access workflow chats only.
 

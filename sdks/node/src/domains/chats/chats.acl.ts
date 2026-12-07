@@ -39,13 +39,16 @@ interface ChatRequestOptions {
 /** Opens a Workspace chat. Needs a person signed in (bearer token). */
 export interface StartWorkspaceChatInput extends ChatRequestOptions {
   scope: "workspace";
+  workflowId?: never;
+  newWorkflow?: never;
   prompt: string;
 }
 
-/** Continues an existing workflow's chat, or starts it when it has none. */
+/** Continues a legacy workflow's chat, or starts it when it has none. */
 export interface StartWorkflowChatInput extends ChatRequestOptions {
   scope: "workflow";
   workflowId: string;
+  newWorkflow?: never;
   prompt: string;
   threadId?: string;
   tags?: string[];
@@ -67,6 +70,7 @@ export interface NewWorkflowInput {
 export interface StartNewWorkflowChatInput extends ChatRequestOptions {
   scope: "workflow";
   newWorkflow: NewWorkflowInput;
+  workflowId?: never;
   prompt: string;
 }
 
@@ -77,7 +81,7 @@ export type StartChatInput =
 
 export type StartedChat = StartChat202Response;
 
-/** List by `scope` or by `workflowId`, never both. */
+/** Lists chats by scope or by the ID of a legacy workflow. */
 export type ListChatsInput = (
   | { scope: ChatScope; workflowId?: never }
   | { workflowId: string; scope?: never }
