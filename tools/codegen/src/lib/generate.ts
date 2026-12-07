@@ -7,6 +7,7 @@ import {
   type GeneratorConfig,
   OPENAPI_SPEC_PATH,
 } from "../config";
+import { writeGeneratorInput } from "./generator-input";
 import { applyAllPatches } from "./patches";
 
 export function ensureDirectoryExists(dirPath: string): void {
@@ -31,10 +32,11 @@ export function generateClient(_name: string, config: GeneratorConfig): void {
   cleanDirectory(config.outputDir);
   ensureDirectoryExists(config.outputDir);
 
+  const inputPath = writeGeneratorInput(OPENAPI_SPEC_PATH);
   const args: string[] = [
     "generate",
     "-i",
-    OPENAPI_SPEC_PATH,
+    inputPath,
     "-g",
     config.generator,
     "-o",
@@ -61,10 +63,14 @@ export function generateClient(_name: string, config: GeneratorConfig): void {
 
   const command = `bunx @openapitools/openapi-generator-cli ${args.join(" ")}`;
 
-  execSync(command, {
-    stdio: "inherit",
-    cwd: CODEGEN_DIR,
-  });
+  try {
+    execSync(command, {
+      stdio: "inherit",
+      cwd: CODEGEN_DIR,
+    });
+  } finally {
+    fs.rmSync(path.dirname(inputPath), { recursive: true, force: true });
+  }
 }
 
 export function postProcessNodeClient(_outputDir: string): void {}

@@ -8,7 +8,21 @@ describe("published OpenAPI source", () => {
     const source = readFileSync(specPath, "utf8");
 
     expect(() => JSON.parse(source)).not.toThrow();
-    expect(source.match(/"extractionStrategySummary"\s*:/g)).toHaveLength(1);
+    // JSON.parse keeps only the last of two equal keys in one object, so a
+    // duplicate shows up as more keys in the source than in the parsed spec.
+    let parsedKeys = 0;
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== "object") return;
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "extractionStrategySummary") parsedKeys++;
+        visit(value);
+      }
+    };
+    visit(JSON.parse(source));
+    expect(parsedKeys).toBeGreaterThan(0);
+    expect(source.match(/"extractionStrategySummary"\s*:/g)).toHaveLength(
+      parsedKeys,
+    );
   });
 
   test("includes workflow Assistant message history", () => {
@@ -87,8 +101,11 @@ describe("published OpenAPI source", () => {
       spec.paths["/v5/workspaces/{workspaceId}/quotas"].get.responses["200"]
         .content["application/json"].schema.properties.workspace.properties
         .usedQuotas.properties;
-    expect(used.currentContractActiveWorkflows).toBeDefined();
-    expect(used.currentPeriodExtractedRows).toBeDefined();
+    expect(Object.keys(used).sort()).toEqual([
+      "currentBillingActiveSlots",
+      "currentBillingActiveWorkflows",
+      "currentContractActiveWorkflows",
+    ]);
   });
 
   test("documents the workflow data quality rules used by client.dataQuality", () => {

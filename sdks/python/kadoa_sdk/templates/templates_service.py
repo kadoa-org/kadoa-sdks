@@ -6,18 +6,12 @@ from openapi_client.models.create_template_body import CreateTemplateBody
 from openapi_client.models.create_template_version_body import CreateTemplateVersionBody
 from openapi_client.models.save_from_workflow_body import SaveFromWorkflowBody
 from openapi_client.models.save_from_workflow_response_data import SaveFromWorkflowResponseData
-from openapi_client.models.template_created_response_data import TemplateCreatedResponseData
-from openapi_client.models.template_detail_response_body_data import (
-    TemplateDetailResponseBodyData,
-)
+from openapi_client.models.template_detail_response import TemplateDetailResponse
 from openapi_client.models.template_response import TemplateResponse
 from openapi_client.models.template_schemas_response_data_inner import (
     TemplateSchemasResponseDataInner,
 )
-from openapi_client.models.template_updated_response_data import TemplateUpdatedResponseData
-from openapi_client.models.template_version_mutation_response_data import (
-    TemplateVersionMutationResponseData,
-)
+from openapi_client.models.template_version_response import TemplateVersionResponse
 from openapi_client.models.update_template_body import UpdateTemplateBody
 
 from ..core.exceptions import KadoaErrorCode, KadoaSdkError
@@ -45,7 +39,7 @@ class TemplatesService:
         response = self._api().v4_templates_get()
         return list(getattr(response, "data", []) or [])
 
-    def get(self, template_id: str) -> TemplateDetailResponseBodyData:
+    def get(self, template_id: str) -> TemplateDetailResponse:
         """Get a template by ID, including all published versions."""
         response = self._api().v4_templates_template_id_get(template_id=template_id)
         template = getattr(response, "data", None)
@@ -59,7 +53,7 @@ class TemplatesService:
 
     def create(
         self, body: Union[CreateTemplateBody, dict]
-    ) -> TemplateCreatedResponseData:
+    ) -> TemplateResponse:
         """Create a new template."""
         payload = body if isinstance(body, CreateTemplateBody) else CreateTemplateBody(**body)
         response = self._api().v4_templates_post(create_template_body=payload)
@@ -73,7 +67,7 @@ class TemplatesService:
 
     def update(
         self, template_id: str, body: Union[UpdateTemplateBody, dict]
-    ) -> TemplateUpdatedResponseData:
+    ) -> TemplateResponse:
         """Update a template's name or description."""
         payload = body if isinstance(body, UpdateTemplateBody) else UpdateTemplateBody(**body)
         response = self._api().v4_templates_template_id_put(
@@ -96,7 +90,7 @@ class TemplatesService:
         self,
         template_id: str,
         body: Union[CreateTemplateVersionBody, dict],
-    ) -> TemplateVersionMutationResponseData:
+    ) -> TemplateVersionResponse:
         """Publish a new version of a template."""
         payload = (
             body
