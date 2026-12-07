@@ -12,35 +12,21 @@ import {
 } from "../../src/domains/usage/usage.acl";
 import { KadoaSdkException } from "../../src/runtime/exceptions";
 
+const workspaceId = "11111111-1111-4111-8111-111111111111";
+
 const rawQuotas = {
   workspace: {
-    id: "11111111-1111-4111-8111-111111111111",
-    type: "team",
     billingType: "enterprise_active",
-    availableQuotas: { activeWorkflows: 50, maxExtractedRows: 1000000 },
+    availableQuotas: { activeWorkflows: 50 },
     usedQuotas: {
-      currentTotalWorkflows: 12,
-      currentActiveWorkflows: 7,
       currentBillingActiveWorkflows: 6,
       currentBillingActiveSlots: 6.2,
-      currentApprovedWorkflows: 9,
-      currentScheduledWorkflows: 6,
-      currentActive35Workflows: 8,
       currentContractActiveWorkflows: 9,
-      currentContractActiveSlots: 9.4,
-      previousContractActiveWorkflows: 4,
-      previousContractActiveSlots: 4,
-      currentExtractedRows: 250000,
-      currentPeriodExtractedRows: 120000,
     },
     billingPeriod: {
       start: "2026-01-01T00:00:00.000Z",
       end: "2027-01-01T00:00:00.000Z",
       renewalDate: "2027-01-01",
-    },
-    previousBillingPeriod: {
-      start: "2025-01-01T00:00:00.000Z",
-      end: "2026-01-01T00:00:00.000Z",
     },
   },
   error: null,
@@ -48,35 +34,37 @@ const rawQuotas = {
 
 describe("usage.acl mappers", () => {
   test("mapQuotas keeps limits, usage, and period with explicit names", () => {
-    const quotas = mapQuotas(rawQuotas as any);
-    expect(quotas.workspaceId).toBe(rawQuotas.workspace.id);
-    expect(quotas.workspaceType).toBe("team");
-    expect(quotas.billingModel).toBe("enterprise_active");
-    expect(quotas.limits).toEqual({
-      workflowSlots: 50,
-      extractedRows: 1000000,
+    const quotas = mapQuotas(rawQuotas as any, workspaceId);
+    expect(quotas).toEqual({
+      workspaceId,
+      billingModel: "enterprise_active",
+      limits: { workflowSlots: 50 },
+      used: {
+        activeWorkflows: 6,
+        activeWorkflowSlots: 6.2,
+        contractActiveWorkflows: 9,
+      },
+      billingPeriod: {
+        start: "2026-01-01T00:00:00.000Z",
+        end: "2027-01-01T00:00:00.000Z",
+        renewalDate: "2027-01-01",
+      },
     });
-    expect(quotas.used.activeWorkflowSlots).toBe(6.2);
-    expect(quotas.used.contractActiveWorkflows).toBe(9);
-    expect(quotas.used.extractedRowsThisPeriod).toBe(120000);
-    expect(quotas.used.extractedRowsAllTime).toBe(250000);
-    expect(quotas.billingPeriod?.renewalDate).toBe("2027-01-01");
-    expect(quotas.previousBillingPeriod?.start).toBe(
-      "2025-01-01T00:00:00.000Z",
-    );
   });
 
   test("mapQuotas passes null period through for trial workspaces", () => {
-    const quotas = mapQuotas({
-      ...rawQuotas,
-      workspace: {
-        ...rawQuotas.workspace,
-        billingPeriod: null,
-        previousBillingPeriod: null,
-      },
-    } as any);
+    const quotas = mapQuotas(
+      {
+        ...rawQuotas,
+        workspace: {
+          ...rawQuotas.workspace,
+          billingPeriod: null,
+        },
+      } as any,
+      workspaceId,
+    );
     expect(quotas.billingPeriod).toBeNull();
-    expect(quotas.previousBillingPeriod).toBeNull();
+    expect(quotas.used.contractActiveWorkflows).toBe(9);
   });
 
   test("mapBillableWorkflows renames billingMultiplier to slotWeight", () => {
@@ -173,6 +161,7 @@ describe("UsageService", () => {
     const client = createTestClient();
     const quotas = await client.usage.getQuotas("team-1");
     expect(mockQuotasGet).toHaveBeenCalledWith({ workspaceId: "team-1" });
+    expect(quotas.workspaceId).toBe("team-1");
     expect(quotas.limits.workflowSlots).toBe(50);
   });
 

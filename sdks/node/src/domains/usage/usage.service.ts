@@ -56,7 +56,7 @@ export class UsageService {
     const response = await this.api.v5WorkspacesWorkspaceIdQuotasGet({
       workspaceId,
     });
-    return mapQuotas(response.data);
+    return mapQuotas(response.data, workspaceId);
   }
 
   async listBillableWorkflows(workspaceId: string): Promise<BillableWorkflows> {

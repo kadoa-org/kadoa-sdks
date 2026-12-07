@@ -6,8 +6,8 @@
 
 import type {
   CreateWorkflowBody as GeneratedCreateWorkflowBody,
+  JobStatus,
   JobStatusResponse,
-  JobStatusResponseStateEnum,
   MonitoringConfig,
   PromptWorkflow,
   V4WorkflowsGet200ResponseWorkflowsInner,
@@ -162,6 +162,7 @@ export const WorkflowDisplayStateEnum = {
   Running: "RUNNING",
   Failed: "FAILED",
   Validating: "VALIDATING",
+  Investigating: "INVESTIGATING",
   Deleted: "DELETED",
   PendingStart: "PENDING_START",
   Degraded: "DEGRADED",
@@ -183,10 +184,7 @@ export const JobStateEnum = {
   Failed: "FAILED",
   NotSupported: "NOT_SUPPORTED",
   FailedInsufficientFunds: "FAILED_INSUFFICIENT_FUNDS",
-} as const satisfies Record<
-  keyof typeof JobStatusResponseStateEnum,
-  JobStatusResponseStateEnum
->;
+} as const satisfies Record<keyof typeof JobStatus, JobStatus>;
 
 export type JobStateEnum = (typeof JobStateEnum)[keyof typeof JobStateEnum];
 
