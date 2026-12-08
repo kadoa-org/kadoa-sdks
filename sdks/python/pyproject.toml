@@ -20,14 +20,14 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
-    "certifi",
+    "certifi>=2026.10.18",
     "python-dateutil",
-    "python-dotenv",
+    "python-dotenv>=1.2.2",
     "pydantic",
     "pydantic-settings",
-    "urllib3>=2.4.0",
+    "urllib3>=2.8.0",
     "websockets",
-    "aiohttp>=3.11.18",
+    "aiohttp>=3.14.4",
     "aiohttp-retry",
 ]
 

@@ -23,8 +23,8 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.0",
-    "@commitlint/cli": "21.0.2",
-    "@commitlint/config-conventional": "21.0.2",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
     "husky": "9.1.7",
     "turbo": "2.9.18",
     "typescript": "5.9.3"
@@ -38,5 +38,8 @@
     "packages/*",
     "examples/*",
     "tools/*"
-  ]
+  ],
+  "overrides": {
+    "glob": "^14.0.6"
+  }
 }

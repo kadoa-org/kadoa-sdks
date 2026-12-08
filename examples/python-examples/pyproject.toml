@@ -4,9 +4,12 @@ version = "0.1.0"
 description = "Example scripts for Kadoa Python SDK"
 requires-python = ">=3.14"
 dependencies = [
-    "python-dotenv>=1.0.0",
-    "kadoa-sdk @ file:///Users/branislavbellovic/WebstormProjects/kadoa-sdks/sdks/python",
+    "python-dotenv>=1.2.2",
+    "kadoa-sdk",
 ]
+
+[tool.uv.sources]
+kadoa-sdk = { path = "../../sdks/python", editable = true }
 
 [tool.ruff]
 line-length = 100
