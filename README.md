@@ -2,9 +2,10 @@
 
 Monorepo for Kadoa's official SDKs for Node.js and Python, providing easy integration with Kadoa's web data extraction platform.
 
+This repository publishes Kadoa SDK source code for transparency. We do not accept external pull requests, issues, or discussions.
+
 ## Quick Links
 
-- [Contributing Guide](./CONTRIBUTING.md) - How to contribute to this project
 - [Development Workflow](./docs/DEVELOPMENT_WORKFLOW.md) - Preview releases and branch strategy
 - [Node.js SDK Documentation](./sdks/node/README.md) - Installation and usage
 - [Python SDK Documentation](./sdks/python/README.md) - Installation and usage
