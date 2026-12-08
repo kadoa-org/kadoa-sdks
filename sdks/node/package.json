@@ -20,7 +20,7 @@
     "build": "tsup",
     "dev": "tsup --watch",
     "dev:watch": "tsup --watch --onSuccess 'echo SDK build completed'",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "format-and-lint": "biome check .",
     "format-and-lint:fix": "biome check . --write",
     "test": "bun test",
