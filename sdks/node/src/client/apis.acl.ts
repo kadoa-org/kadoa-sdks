@@ -1,6 +1,6 @@
 export {
   ActivityApi,
-  AgentApi,
+  AgentChatsApi,
   Configuration,
   DataQualityApi,
   MeApi,

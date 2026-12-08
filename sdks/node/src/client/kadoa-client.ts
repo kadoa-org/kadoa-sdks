@@ -1,7 +1,7 @@
 import type { AxiosInstance } from "axios";
 import type { ActivityService } from "../domains/activity/activity.service";
-import type { AssistantService } from "../domains/assistant";
 import type { ChangesService } from "../domains/changes/changes.service";
+import type { ChatsService } from "../domains/chats";
 import type { DataQualityService } from "../domains/data-quality/data-quality.service";
 import type { ExtractionService } from "../domains/extraction/services/extraction.service";
 import type {
@@ -66,7 +66,7 @@ export class KadoaClient {
 
   public readonly apis: ApiRegistry;
   public readonly activity: ActivityService;
-  public readonly assistant: AssistantService;
+  public readonly chats: ChatsService;
   public readonly support: SupportService;
   public readonly changes: ChangesService;
   public readonly dataQuality: DataQualityService;
@@ -129,7 +129,7 @@ export class KadoaClient {
     const domains = createClientDomains({ client: this });
 
     this.activity = domains.activity;
-    this.assistant = domains.assistant;
+    this.chats = domains.chats;
     this.support = domains.support;
     this.changes = domains.changes;
     this.dataQuality = domains.dataQuality;

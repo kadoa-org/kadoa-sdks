@@ -510,20 +510,29 @@ await client.workflow.delete("workflow-id");
 > [!NOTE]
 > `client.workflow.cancel(id)` still calls the delete endpoint for backward compatibility, but it now logs a deprecation warning. Use `client.workflow.delete(id)` going forward.
 
-## Workflow Assistant (Node.js only)
+## Agent Chats (Node.js only)
 
-Use the Workflow Assistant to create a realtime workflow from instructions. It requires notification channel IDs that have already been configured for the workspace.
+Use `client.chats.start()` to send a prompt to the agent. A workflow chat belongs to a workflow and its team. To create a realtime workflow with its chat, pass `newWorkflow` and the notification channel IDs configured for your workspace.
 
 ```typescript
-const created = await client.assistant.createRealtimeWorkflow({
-  instructions: 'Monitor product prices and alert me when they change.',
-  notificationChannelIds: ['channel-id'],
+const { chatId, workflowId } = await client.chats.start({
+  scope: 'workflow',
+  prompt: 'Monitor product prices and alert me when they change.',
+  newWorkflow: {
+    productType: 'realtime',
+    notificationChannelIds: ['channel-id'],
+  },
 });
 
-console.log(created.workflowId);
+await client.chats.sendMessage(chatId, { prompt: 'Include the product SKU.' });
+const timeline = await client.chats.getTimeline(chatId, { limit: 50 });
 ```
 
-For an existing workflow, use `client.assistant.requestWorkflowUpdate(workflowId, { instructions })`. Read the customer-visible conversation with `getTimeline(workflowId)`, and use `getPauseState()`, `answerQuestion()`, `interrupt()`, `resume()`, or `stop()` with the returned session ID when needed. This Assistant domain is not available in the Python SDK.
+Keep the `chatId` returned by `start()` for follow-up messages and timeline reads. If you need to recover a next-generation workflow’s chat ID, browse `client.chats.list({ scope: 'workflow' })` and use the matching chat’s `id`.
+
+For a legacy workflow, you can also send a prompt with `client.chats.start({ scope: 'workflow', workflowId, prompt })` or look up its chat with `client.chats.list({ workflowId })`. Both calls return HTTP 409 (`NOT_SUPPORTED_FOR_WORKFLOW`) when given a next-generation workflow ID.
+
+To open a personal workspace chat, pass the signed-in user’s Kadoa session JWT for the requested team as `bearerToken`, then call `client.chats.start({ scope: 'workspace', prompt })`. Opening or listing workspace chats with an API key, service account, or MCP OAuth bearer token returns HTTP 403 (`PERSON_REQUIRED`).
 
 ## Personal Inbox (Node.js only)
 

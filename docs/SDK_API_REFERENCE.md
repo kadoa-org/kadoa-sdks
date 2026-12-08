@@ -13,7 +13,7 @@ For product behavior and HTTP endpoint details, use the canonical [Kadoa documen
 | Schemas | `SchemasService`, `SchemaBuilder` | `SchemasService`, `SchemaBuilder` |
 | Workflows | `WorkflowsCoreService`; includes `listWorkflowRuns()` | `WorkflowsCoreService`; no `list_workflow_runs()` |
 | Templates | `TemplatesService` | `TemplatesService` |
-| Workflow Assistant | `AssistantService` | Not available |
+| Agent Chats | `ChatsService` | Not available |
 | Personal Inbox | `InboxService` | Not available |
 | Notifications | 3 services + `NotificationDomain` | 3 services + `NotificationDomain` |
 | Data Quality | `DataQualityService` | `DataQualityService` |
@@ -142,9 +142,13 @@ Both SDKs can create a workflow from a published template. The template owns `en
 
 `client.workflow.listWorkflowRuns(workflowId, { page, limit, status })` returns paginated run history. `status` accepts `success`, `failed`, or `in_progress`. The Python SDK does not expose this helper.
 
-## 5. Workflow Assistant (Node.js only)
+## 5. Agent Chats (Node.js only)
 
-`client.assistant` is available only in the Node.js SDK. Use `createRealtimeWorkflow({ instructions, notificationChannelIds, tags?, newSessionId? })` to create a realtime workflow. For existing workflows, use `requestWorkflowUpdate(workflowId, { instructions, threadId? })` and `getTimeline(workflowId, { cursor?, limit? })`. The service also provides `getPauseState()`, `answerQuestion()`, `getStrategy()`, `interrupt()`, `resume()`, and `stop()`.
+`client.chats.start()` accepts a prompt and a scope. For a workflow chat, pass `scope: "workflow"` with a legacy workflow’s `workflowId` or a `newWorkflow` configuration. For a personal workspace chat, pass `scope: "workspace"` and set `bearerToken` to a signed-in user’s Kadoa session JWT for the requested team. Opening or listing workspace chats with an API key, service account, or MCP OAuth bearer token returns HTTP 403 (`PERSON_REQUIRED`).
+
+Keep the returned `chatId` for `get()`, `sendMessage()`, `getTimeline()`, `getPauseState()`, `answer()`, `getStrategy()`, `interrupt()`, `resume()`, `stop()`, and `delete()`. Use `list({ scope })` to browse chats. Lookup by `list({ workflowId })` works for legacy workflows. For next-generation workflows it returns HTTP 409 (`NOT_SUPPORTED_FOR_WORKFLOW`).
+
+For a freeform answer, import `FREEFORM_CHAT_ANSWER_KEY` from `@kadoa/node-sdk` and call `client.chats.answer(chatId, { questionId, answers: { [FREEFORM_CHAT_ANSWER_KEY]: text } })`.
 
 ## 6. Personal Inbox (Node.js only)
 
