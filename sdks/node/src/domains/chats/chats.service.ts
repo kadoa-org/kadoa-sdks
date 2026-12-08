@@ -18,6 +18,27 @@ import type {
   StartedChat,
 } from "./chats.acl";
 
+function omitEmptyWorkflowArrays<
+  T extends { tags?: string[]; notificationChannelIds?: string[] },
+>({ tags, notificationChannelIds, ...rest }: T) {
+  return {
+    ...rest,
+    ...(tags?.length && { tags }),
+    ...(notificationChannelIds?.length && { notificationChannelIds }),
+  };
+}
+
+function toStartChatRequest(input: StartChatInput) {
+  if (input.scope === "workspace") return input;
+  if (input.newWorkflow) {
+    return {
+      ...input,
+      newWorkflow: omitEmptyWorkflowArrays(input.newWorkflow),
+    };
+  }
+  return omitEmptyWorkflowArrays(input);
+}
+
 /**
  * Chats with the Kadoa agent (`/v6/agent/chats`): Workflow chats, which belong
  * to one workflow and its team, and Workspace chats, which belong to the
@@ -35,7 +56,9 @@ export class ChatsService {
     const response = await this.chatsApi.startChat({
       // The generated model merges the request's anyOf branches into one
       // shape that requires both workflowId and newWorkflow.
-      startChatRequest: input as unknown as StartChatRequest,
+      startChatRequest: toStartChatRequest(
+        input,
+      ) as unknown as StartChatRequest,
     });
     return response.data;
   }
@@ -65,7 +88,7 @@ export class ChatsService {
   ): Promise<AcceptedChatMessage> {
     const response = await this.chatsApi.sendMessage({
       chatId,
-      sendMessageRequest: input,
+      sendMessageRequest: omitEmptyWorkflowArrays(input),
     });
     return response.data;
   }

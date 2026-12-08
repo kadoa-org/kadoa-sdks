@@ -24,4 +24,5 @@ export type {
   StartWorkflowChatInput,
   StartWorkspaceChatInput,
 } from "./chats.acl";
+export { FREEFORM_CHAT_ANSWER_KEY } from "./chats.acl";
 export { ChatsService } from "./chats.service";

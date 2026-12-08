@@ -21,7 +21,7 @@ export type { AgentChatsApiInterface, StartChatRequest };
 
 /**
  * A Workflow chat belongs to one workflow and its team. A Workspace chat
- * belongs to the person who opened it; API keys cannot reach Workspace chats.
+ * belongs to the person who opened it with a Kadoa user session JWT for that team.
  */
 export type ChatScope = "workflow" | "workspace";
 export type ChatStatus = ListChats200ResponseChatsInnerStatusEnum;
@@ -36,7 +36,7 @@ interface ChatRequestOptions {
   idempotencyKey?: string;
 }
 
-/** Opens a Workspace chat. Needs a person signed in (bearer token). */
+/** Opens a Workspace chat. Requires the signed-in user's Kadoa session JWT for the requested team. */
 export interface StartWorkspaceChatInput extends ChatRequestOptions {
   scope: "workspace";
   workflowId?: never;
@@ -55,16 +55,16 @@ export interface StartWorkflowChatInput extends ChatRequestOptions {
   notificationChannelIds?: string[];
 }
 
-export interface NewWorkflowInput {
-  /** Goes together with `templateVersion`. */
-  templateId?: string;
-  templateVersion?: number;
+export type NewWorkflowInput = (
+  | { templateId: string; templateVersion: number }
+  | { templateId?: never; templateVersion?: never }
+) & {
   productType?: "workflow" | "realtime";
   tags?: string[];
   notificationChannelIds?: string[];
   /** Whether the agent builds without asking. Defaults to true when a template answers its questions. */
   questionsDisabled?: boolean;
-}
+};
 
 /** Creates a new workflow and its chat. The `idempotencyKey` also becomes the new chat's id. */
 export interface StartNewWorkflowChatInput extends ChatRequestOptions {
@@ -114,6 +114,9 @@ export type ChatTimelineItem = ReadTimeline200ResponseItemsInner;
 export type ChatPauseState = ReadPauseState200Response;
 export type ChatPause = ReadPauseState200ResponsePause;
 export type ChatPendingQuestion = ReadPauseState200ResponsePendingQuestion;
+
+/** Key in the answers map for a freeform response to a chat question. */
+export const FREEFORM_CHAT_ANSWER_KEY = "_freeform" as const;
 
 export interface ChatAnswerInput {
   questionId: string;

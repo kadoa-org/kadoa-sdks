@@ -4,7 +4,7 @@ mock.module("../../src/runtime/utils/version-check", () => ({
   checkForUpdates: () => Promise.resolve(),
 }));
 
-import { KadoaClient } from "../../src/client/kadoa-client";
+import { FREEFORM_CHAT_ANSWER_KEY, KadoaClient } from "../../src";
 
 const mocks = {
   startChat: mock(),
@@ -148,6 +148,48 @@ describe("ChatsService", () => {
     expect(mocks.startChat).toHaveBeenCalledWith({ startChatRequest: input });
   });
 
+  test.each([
+    { arrays: { tags: [], notificationChannelIds: [] }, expected: {} },
+    {
+      arrays: { tags: ["jobs"], notificationChannelIds: [] },
+      expected: { tags: ["jobs"] },
+    },
+    {
+      arrays: { tags: [], notificationChannelIds: [threadId] },
+      expected: { notificationChannelIds: [threadId] },
+    },
+  ])("omits empty workflow arrays and preserves populated ones (%j)", async ({
+    arrays,
+    expected,
+  }) => {
+    const { chats } = createTestClient();
+    mocks.startChat.mockResolvedValue({ data: acceptedMessage });
+    mocks.sendMessage.mockResolvedValue({ data: acceptedMessage });
+    const workflow = { scope: "workflow", prompt: "Track jobs" } as const;
+
+    await chats.start({ ...workflow, workflowId, ...arrays });
+    expect(mocks.startChat).toHaveBeenLastCalledWith({
+      startChatRequest: { ...workflow, workflowId, ...expected },
+    });
+
+    await chats.start({
+      ...workflow,
+      newWorkflow: { productType: "realtime", ...arrays },
+    });
+    expect(mocks.startChat).toHaveBeenLastCalledWith({
+      startChatRequest: {
+        ...workflow,
+        newWorkflow: { productType: "realtime", ...expected },
+      },
+    });
+
+    await chats.sendMessage(chatId, { prompt: "Include salary", ...arrays });
+    expect(mocks.sendMessage).toHaveBeenCalledWith({
+      chatId,
+      sendMessageRequest: { prompt: "Include salary", ...expected },
+    });
+  });
+
   test("reads pause state and strategy by chat ID", async () => {
     const state = { paused: false, pause: null, pendingQuestion: null };
     mocks.readPauseState.mockResolvedValueOnce({ data: state });
@@ -226,6 +268,21 @@ describe("ChatsService", () => {
       answerRequest: {
         questionId: "question-1",
         answers: { "0": "Use the US store." },
+      },
+    });
+  });
+
+  test("uses the public freeform answer key for a chat reply", async () => {
+    await createTestClient().chats.answer(chatId, {
+      questionId: "question-1",
+      answers: { [FREEFORM_CHAT_ANSWER_KEY]: "Use the US store." },
+    });
+
+    expect(mocks.answer).toHaveBeenCalledWith({
+      chatId,
+      answerRequest: {
+        questionId: "question-1",
+        answers: { _freeform: "Use the US store." },
       },
     });
   });

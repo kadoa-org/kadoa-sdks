@@ -18,3 +18,12 @@ client.chats.start({ ...workflow, workflowId, newWorkflow });
 const workspaceWithWorkflow = { ...workspace, workflowId };
 // @ts-expect-error A workspace chat cannot target a workflow.
 client.chats.start(workspaceWithWorkflow);
+
+client.chats.start({
+  ...workflow,
+  newWorkflow: { templateId: workflowId, templateVersion: 1 },
+});
+// @ts-expect-error A template ID requires its published version.
+client.chats.start({ ...workflow, newWorkflow: { templateId: workflowId } });
+// @ts-expect-error A template version requires its template ID.
+client.chats.start({ ...workflow, newWorkflow: { templateVersion: 1 } });

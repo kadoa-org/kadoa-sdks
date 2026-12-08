@@ -532,7 +532,7 @@ Keep the `chatId` returned by `start()` for follow-up messages and timeline read
 
 For a legacy workflow, you can also send a prompt with `client.chats.start({ scope: 'workflow', workflowId, prompt })` or look up its chat with `client.chats.list({ workflowId })`. Both calls return HTTP 409 (`NOT_SUPPORTED_FOR_WORKFLOW`) when given a next-generation workflow ID.
 
-To open a personal workspace chat, create the client with `bearerToken` and call `client.chats.start({ scope: 'workspace', prompt })`. API keys can access workflow chats only.
+To open a personal workspace chat, pass the signed-in user’s Kadoa session JWT for the requested team as `bearerToken`, then call `client.chats.start({ scope: 'workspace', prompt })`. Opening or listing workspace chats with an API key, service account, or MCP OAuth bearer token returns HTTP 403 (`PERSON_REQUIRED`).
 
 ## Personal Inbox (Node.js only)
 
