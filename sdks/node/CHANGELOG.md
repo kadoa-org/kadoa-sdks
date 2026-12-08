@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.50.0](https://github.com/kadoa-org/kadoa-sdks/compare/node-sdk-v0.49.0...node-sdk-v0.50.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **node-sdk:** AssistantService takes a ChatsService instead of the v5 AgentApi, and AgentApiInterface is no longer exported. Workflow update results drop alreadyBootstrapped and realtimePlacementPolicy; resume() may return a null jobId; stop() reports delivery "episode_stale" instead of the interrupt delivery states. getTimeline() throws NOT_FOUND for a workflow without a chat.
+* **spec:** WorkspaceQuotas no longer has workspaceType, limits.extractedRows, used.totalWorkflows, used.active35Workflows, used.contractActiveWorkflowSlots, used.previousContractActiveWorkflows, used.previousContractActiveWorkflowSlots, used.extractedRowsThisPeriod, used.extractedRowsAllTime or previousBillingPeriod.
+
+### Features
+
+* **node-sdk:** replace the workflow assistant with v6 agent chats ([#392](https://github.com/kadoa-org/kadoa-sdks/issues/392)) ([4ac955a](https://github.com/kadoa-org/kadoa-sdks/commit/4ac955a52266760ee6ccb0073557b9b25e9658b0))
+
+
+### Bug Fixes
+
+* **deps:** resolve 138 dependabot security alerts ([#397](https://github.com/kadoa-org/kadoa-sdks/issues/397)) ([d04b1a6](https://github.com/kadoa-org/kadoa-sdks/commit/d04b1a6d6cb4a72bccd1d10e9f437c4526568df1))
+
+
+### Miscellaneous Chores
+
+* **spec:** update OpenAPI spec ([#391](https://github.com/kadoa-org/kadoa-sdks/issues/391)) ([db46397](https://github.com/kadoa-org/kadoa-sdks/commit/db4639754883f01c759f07d577319561d12ba5e0))
+
 ## [0.49.0](https://github.com/kadoa-org/kadoa-sdks/compare/node-sdk-v0.48.0...node-sdk-v0.49.0) (2026-11-11)
 
 
