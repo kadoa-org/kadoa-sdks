@@ -2090,6 +2090,11 @@
                         "description": "Tags to assign (required for assignTags action)"
                       }
                     }
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Optional caller-supplied idempotency key (UUID) for the run action on next-gen workflows. Scoped per workflow so one requestId deduplicates retries across every next-gen item in the batch. Ignored for legacy workflows and other actions."
                   }
                 }
               }
@@ -2160,7 +2165,7 @@
                               "NEXTGEN_OUTCOME_UNKNOWN",
                               "NEXTGEN_NOT_ATTEMPTED"
                             ],
-                            "description": "NOT_SUPPORTED_FOR_WORKFLOW, the workflow was refused and nothing was changed (this action does not support it yet). For a next-gen workflow next gen did not answer for, NEXTGEN_UNAVAILABLE, the request never reached it, so nothing changed (retry later); NEXTGEN_OUTCOME_UNKNOWN, the request may have reached it, so it may have been applied (check the workflow before repeating a run; repeating a pause or resume is safe); NEXTGEN_NOT_ATTEMPTED, it was not sent because an earlier item got no answer, so nothing changed (retry it)."
+                            "description": "NOT_SUPPORTED_FOR_WORKFLOW, the workflow was refused and nothing was changed (this action does not support it yet). For a next-gen workflow next gen did not answer for, NEXTGEN_UNAVAILABLE, the request never reached it, so nothing changed (retry later); NEXTGEN_OUTCOME_UNKNOWN, the request may have reached it, so it may have been applied (a run may be repeated with the same requestId; otherwise check the workflow before repeating a run; repeating a pause or resume is safe); NEXTGEN_NOT_ATTEMPTED, it was not sent because an earlier item got no answer, so nothing changed (retry it)."
                           }
                         }
                       }
@@ -3427,7 +3432,7 @@
             "name": "rowIds",
             "in": "query",
             "required": false,
-            "description": "Filter results by specific row IDs (comma-separated or JSON array)",
+            "description": "Return only the rows with these ids (comma-separated or JSON array). A row's id is its `_id`. A row whose\n`_id` is null has no id, so `rowIds` cannot select it.\n",
             "schema": {
               "type": "string"
             },
@@ -3487,7 +3492,15 @@
                         "data": {
                           "type": "array",
                           "items": {
-                            "type": "object"
+                            "type": "object",
+                            "properties": {
+                              "_id": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The row's id, for `rowIds`. Null for a row without an id, such as a record with an empty key field."
+                              }
+                            },
+                            "additionalProperties": true
                           }
                         },
                         "pagination": {
@@ -3589,7 +3602,7 @@
             "description": "Workflow or job not found"
           },
           "409": {
-            "description": "No run is published for a download, or the producing run schema is unavailable",
+            "description": "No run is published for a download, the run's data is not released, or the producing run schema is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -3603,7 +3616,8 @@
                       "type": "string",
                       "enum": [
                         "DATA_NOT_PUBLISHED",
-                        "PRODUCING_SCHEMA_UNAVAILABLE"
+                        "PRODUCING_SCHEMA_UNAVAILABLE",
+                        "RUN_NOT_READY"
                       ]
                     },
                     "error": {
@@ -3617,8 +3631,23 @@
               }
             }
           },
+          "410": {
+            "description": "The run's data was deleted (`RUN_DATA_EXPIRED`)"
+          },
+          "413": {
+            "description": "The run's data has too many files to read in one request (`READ_TOO_LARGE`)"
+          },
+          "422": {
+            "description": "The run's data is in a format that cannot be read (`RUN_UNREADABLE`)"
+          },
+          "429": {
+            "description": "Too many requests at once. Retry after the seconds in the `Retry-After` header."
+          },
           "500": {
             "description": "Internal server error"
+          },
+          "503": {
+            "description": "The run's data cannot be read at the moment. Try again later."
           }
         },
         "x-filter-options": {
@@ -3715,6 +3744,7 @@
             "name": "rowIds",
             "in": "query",
             "required": false,
+            "description": "Export only the rows with these ids (comma-separated or JSON array). A row's id is its `_id`. A row whose\n`_id` is null has no id, so `rowIds` cannot select it.\n",
             "schema": {
               "type": "string"
             }
@@ -3780,7 +3810,7 @@
             "description": "Workflow or run not found"
           },
           "409": {
-            "description": "No workflow run is published, or the producing run schema is unavailable",
+            "description": "No workflow run is published, the run's data is not released, or the producing run schema is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -3794,7 +3824,8 @@
                       "type": "string",
                       "enum": [
                         "DATA_NOT_PUBLISHED",
-                        "PRODUCING_SCHEMA_UNAVAILABLE"
+                        "PRODUCING_SCHEMA_UNAVAILABLE",
+                        "RUN_NOT_READY"
                       ]
                     },
                     "error": {
@@ -3807,6 +3838,21 @@
                 }
               }
             }
+          },
+          "410": {
+            "description": "The run's data was deleted (`RUN_DATA_EXPIRED`)"
+          },
+          "413": {
+            "description": "The run's data has too many files to read in one request (`READ_TOO_LARGE`)"
+          },
+          "422": {
+            "description": "The run's data is in a format that cannot be read (`RUN_UNREADABLE`)"
+          },
+          "429": {
+            "description": "Too many requests at once. Retry after the seconds in the `Retry-After` header."
+          },
+          "503": {
+            "description": "The run's data cannot be read at the moment. Try again later."
           }
         }
       }
@@ -4742,6 +4788,7 @@
                   "group:active",
                   "group:complete",
                   "group:paused",
+                  "group:draft",
                   "group:unsupported"
                 ]
               }
@@ -6358,6 +6405,11 @@
                   "preview": {
                     "type": "boolean",
                     "description": "Rerun the preview of a PREVIEW-state workflow instead of starting a production run"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Optional caller-supplied idempotency key (UUID) for next-gen workflows. Repeating a run with the same requestId returns the original outcome without starting a second run. Ignored for legacy workflows."
                   }
                 }
               }
@@ -6546,7 +6598,10 @@
             "description": "Invalid date, workflowId missing, or workflow has no schedule"
           },
           "401": {
-            "description": "x-api-key missing or not authorized"
+            "description": "x-api-key missing or invalid"
+          },
+          "403": {
+            "description": "The workflow does not exist or the caller may not access it"
           }
         },
         "requestBody": {
@@ -8654,13 +8709,13 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "name",
                   "channelType",
                   "config"
                 ],
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Unique channel name within the team. Optional for EMAIL channels (defaults to the email address for a single recipient, or `<first email> + <N> more` for multiple recipients)."
                   },
                   "channelType": {
                     "type": "string",
@@ -8897,13 +8952,13 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "name",
                   "channelType",
                   "config"
                 ],
                 "properties": {
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Unique channel name within the team. Optional for EMAIL channels (defaults to the email address for a single recipient, or `<first email> + <N> more` for multiple recipients)."
                   },
                   "channelType": {
                     "type": "string",
@@ -11403,7 +11458,7 @@
                           "properties": {
                             "activeWorkflows": {
                               "type": "integer",
-                              "description": "Maximum allowed active workflows"
+                              "description": "Maximum allowed active workflows. A self-service team without a configured quota gets 25."
                             }
                           }
                         },
@@ -15265,6 +15320,33 @@
           },
           "401": {
             "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "boolean",
+                      "description": "Indicates an error occurred"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Error message"
+                    },
+                    "details": {
+                      "description": "Additional error details (e.g., validation errors)"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "403",
             "content": {
               "application/json": {
                 "schema": {
@@ -43500,7 +43582,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN, NOT_ALLOWED, PERSON_REQUIRED",
+            "description": "FORBIDDEN, NOT_ALLOWED, ACTIVE_TEAM_REQUIRED",
             "content": {
               "application/json": {
                 "schema": {
@@ -43516,7 +43598,7 @@
                           "enum": [
                             "FORBIDDEN",
                             "NOT_ALLOWED",
-                            "PERSON_REQUIRED"
+                            "ACTIVE_TEAM_REQUIRED"
                           ]
                         }
                       }
@@ -43926,7 +44008,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN, NOT_ALLOWED, PERSON_REQUIRED",
+            "description": "FORBIDDEN, NOT_ALLOWED, ACTIVE_TEAM_REQUIRED",
             "content": {
               "application/json": {
                 "schema": {
@@ -43942,7 +44024,7 @@
                           "enum": [
                             "FORBIDDEN",
                             "NOT_ALLOWED",
-                            "PERSON_REQUIRED"
+                            "ACTIVE_TEAM_REQUIRED"
                           ]
                         }
                       }
@@ -44672,7 +44754,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN, NOT_ALLOWED, PERSON_REQUIRED",
+            "description": "FORBIDDEN, NOT_ALLOWED, ACTIVE_TEAM_REQUIRED",
             "content": {
               "application/json": {
                 "schema": {
@@ -44688,7 +44770,7 @@
                           "enum": [
                             "FORBIDDEN",
                             "NOT_ALLOWED",
-                            "PERSON_REQUIRED"
+                            "ACTIVE_TEAM_REQUIRED"
                           ]
                         }
                       }
@@ -46800,7 +46882,54 @@
                           ],
                           "additionalProperties": false
                         },
+                        "documents": {
+                          "description": "PDF extraction details. Null for workflows that do not extract PDFs. Older summaries may omit this field.",
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "format": {
+                              "type": "string",
+                              "enum": [
+                                "fields",
+                                "html",
+                                "markdown",
+                                "both",
+                                "text",
+                                "unknown"
+                              ]
+                            },
+                            "parsing": {
+                              "type": "string",
+                              "enum": [
+                                "text-layer",
+                                "ocr",
+                                "mixed",
+                                "unknown"
+                              ]
+                            },
+                            "images": {
+                              "type": "string",
+                              "enum": [
+                                "attachments",
+                                "omit",
+                                "unknown"
+                              ]
+                            },
+                            "reusesConversion": {
+                              "type": "boolean",
+                              "description": "Whether the workflow can reuse a matching saved PDF conversion."
+                            }
+                          },
+                          "required": [
+                            "format",
+                            "parsing",
+                            "images",
+                            "reusesConversion"
+                          ],
+                          "additionalProperties": false
+                        },
                         "intervalSeconds": {
+                          "description": "Realtime polling interval in seconds, when applicable.",
                           "nullable": true,
                           "type": "number"
                         }
@@ -46939,6 +47068,691 @@
                           "type": "string",
                           "enum": [
                             "CHAT_HAS_NO_THREAD"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INTERNAL"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AGENT_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "AGENT_UNAVAILABLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v6/agent/chats/{chatId}/ratings": {
+      "get": {
+        "operationId": "listRatings",
+        "tags": [
+          "Agent Chats"
+        ],
+        "summary": "List your turn ratings on a Workspace chat",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ratings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "messageId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "rating": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "down"
+                            ]
+                          },
+                          "reason": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "messageId",
+                          "rating",
+                          "reason",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "ratings"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INVALID_REQUEST"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "FORBIDDEN",
+                            "NOT_ALLOWED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CHAT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "CHAT_NOT_FOUND"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INTERNAL"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AGENT_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "AGENT_UNAVAILABLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v6/agent/chats/{chatId}/ratings/{messageId}": {
+      "put": {
+        "operationId": "setRating",
+        "tags": [
+          "Agent Chats"
+        ],
+        "summary": "Rate a Kadoa Assistant reply thumbs up or thumbs down",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rating": {
+                    "type": "string",
+                    "enum": [
+                      "up",
+                      "down"
+                    ]
+                  },
+                  "reason": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "rating"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "messageId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "rating": {
+                      "type": "string",
+                      "enum": [
+                        "up",
+                        "down"
+                      ]
+                    },
+                    "reason": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "messageId",
+                    "rating",
+                    "reason",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INVALID_REQUEST"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "FORBIDDEN",
+                            "NOT_ALLOWED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CHAT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "CHAT_NOT_FOUND"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INTERNAL"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AGENT_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "AGENT_UNAVAILABLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteRating",
+        "tags": [
+          "Agent Chats"
+        ],
+        "summary": "Clear your rating on a Kadoa Assistant reply",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; no body."
+          },
+          "400": {
+            "description": "INVALID_REQUEST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INVALID_REQUEST"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN, NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "FORBIDDEN",
+                            "NOT_ALLOWED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CHAT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RouteErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "CHAT_NOT_FOUND"
                           ]
                         }
                       }
@@ -47433,6 +48247,7 @@
                   "group:active",
                   "group:complete",
                   "group:paused",
+                  "group:draft",
                   "group:unsupported"
                 ]
               }
@@ -48598,6 +49413,11 @@
                         "description": "Tags to assign (required for assignTags action)"
                       }
                     }
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Optional caller-supplied idempotency key (UUID) for the run action on next-gen workflows. Scoped per workflow so one requestId deduplicates retries across every next-gen item in the batch. Ignored for legacy workflows and other actions."
                   }
                 }
               }
@@ -48668,7 +49488,7 @@
                               "NEXTGEN_OUTCOME_UNKNOWN",
                               "NEXTGEN_NOT_ATTEMPTED"
                             ],
-                            "description": "NOT_SUPPORTED_FOR_WORKFLOW, the workflow was refused and nothing was changed (this action does not support it yet). For a next-gen workflow next gen did not answer for, NEXTGEN_UNAVAILABLE, the request never reached it, so nothing changed (retry later); NEXTGEN_OUTCOME_UNKNOWN, the request may have reached it, so it may have been applied (check the workflow before repeating a run; repeating a pause or resume is safe); NEXTGEN_NOT_ATTEMPTED, it was not sent because an earlier item got no answer, so nothing changed (retry it)."
+                            "description": "NOT_SUPPORTED_FOR_WORKFLOW, the workflow was refused and nothing was changed (this action does not support it yet). For a next-gen workflow next gen did not answer for, NEXTGEN_UNAVAILABLE, the request never reached it, so nothing changed (retry later); NEXTGEN_OUTCOME_UNKNOWN, the request may have reached it, so it may have been applied (a run may be repeated with the same requestId; otherwise check the workflow before repeating a run; repeating a pause or resume is safe); NEXTGEN_NOT_ATTEMPTED, it was not sent because an earlier item got no answer, so nothing changed (retry it)."
                           }
                         }
                       }
@@ -49935,7 +50755,7 @@
             "name": "rowIds",
             "in": "query",
             "required": false,
-            "description": "Filter results by specific row IDs (comma-separated or JSON array)",
+            "description": "Return only the rows with these ids (comma-separated or JSON array). A row's id is its `_id`. A row whose\n`_id` is null has no id, so `rowIds` cannot select it.\n",
             "schema": {
               "type": "string"
             },
@@ -49995,7 +50815,15 @@
                         "data": {
                           "type": "array",
                           "items": {
-                            "type": "object"
+                            "type": "object",
+                            "properties": {
+                              "_id": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The row's id, for `rowIds`. Null for a row without an id, such as a record with an empty key field."
+                              }
+                            },
+                            "additionalProperties": true
                           }
                         },
                         "pagination": {
@@ -50097,7 +50925,7 @@
             "description": "Workflow or job not found"
           },
           "409": {
-            "description": "No run is published for a download, or the producing run schema is unavailable",
+            "description": "No run is published for a download, the run's data is not released, or the producing run schema is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -50111,7 +50939,8 @@
                       "type": "string",
                       "enum": [
                         "DATA_NOT_PUBLISHED",
-                        "PRODUCING_SCHEMA_UNAVAILABLE"
+                        "PRODUCING_SCHEMA_UNAVAILABLE",
+                        "RUN_NOT_READY"
                       ]
                     },
                     "error": {
@@ -50125,8 +50954,23 @@
               }
             }
           },
+          "410": {
+            "description": "The run's data was deleted (`RUN_DATA_EXPIRED`)"
+          },
+          "413": {
+            "description": "The run's data has too many files to read in one request (`READ_TOO_LARGE`)"
+          },
+          "422": {
+            "description": "The run's data is in a format that cannot be read (`RUN_UNREADABLE`)"
+          },
+          "429": {
+            "description": "Too many requests at once. Retry after the seconds in the `Retry-After` header."
+          },
           "500": {
             "description": "Internal server error"
+          },
+          "503": {
+            "description": "The run's data cannot be read at the moment. Try again later."
           }
         },
         "x-filter-options": {
@@ -50223,6 +51067,7 @@
             "name": "rowIds",
             "in": "query",
             "required": false,
+            "description": "Export only the rows with these ids (comma-separated or JSON array). A row's id is its `_id`. A row whose\n`_id` is null has no id, so `rowIds` cannot select it.\n",
             "schema": {
               "type": "string"
             }
@@ -50288,7 +51133,7 @@
             "description": "Workflow or run not found"
           },
           "409": {
-            "description": "No workflow run is published, or the producing run schema is unavailable",
+            "description": "No workflow run is published, the run's data is not released, or the producing run schema is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -50302,7 +51147,8 @@
                       "type": "string",
                       "enum": [
                         "DATA_NOT_PUBLISHED",
-                        "PRODUCING_SCHEMA_UNAVAILABLE"
+                        "PRODUCING_SCHEMA_UNAVAILABLE",
+                        "RUN_NOT_READY"
                       ]
                     },
                     "error": {
@@ -50315,6 +51161,21 @@
                 }
               }
             }
+          },
+          "410": {
+            "description": "The run's data was deleted (`RUN_DATA_EXPIRED`)"
+          },
+          "413": {
+            "description": "The run's data has too many files to read in one request (`READ_TOO_LARGE`)"
+          },
+          "422": {
+            "description": "The run's data is in a format that cannot be read (`RUN_UNREADABLE`)"
+          },
+          "429": {
+            "description": "Too many requests at once. Retry after the seconds in the `Retry-After` header."
+          },
+          "503": {
+            "description": "The run's data cannot be read at the moment. Try again later."
           }
         }
       }
@@ -51792,6 +52653,11 @@
                   "preview": {
                     "type": "boolean",
                     "description": "Rerun the preview of a PREVIEW-state workflow instead of starting a production run"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Optional caller-supplied idempotency key (UUID) for next-gen workflows. Repeating a run with the same requestId returns the original outcome without starting a second run. Ignored for legacy workflows."
                   }
                 }
               }
@@ -51980,7 +52846,10 @@
             "description": "Invalid date, workflowId missing, or workflow has no schedule"
           },
           "401": {
-            "description": "x-api-key missing or not authorized"
+            "description": "x-api-key missing or invalid"
+          },
+          "403": {
+            "description": "The workflow does not exist or the caller may not access it"
           }
         },
         "requestBody": {
@@ -52787,6 +53656,101 @@
   },
   "components": {
     "schemas": {
+      "ExtractionStrategySummary": {
+        "type": "object",
+        "properties": {
+          "approach": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "dataSource": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "endpoints": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "interactionStyle": {
+                "type": "string"
+              },
+              "selectors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "endpoints",
+              "interactionStyle",
+              "selectors"
+            ]
+          },
+          "documents": {
+            "description": "PDF extraction details. Null for workflows that do not extract PDFs. Older summaries may omit this field.",
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "enum": [
+                  "fields",
+                  "html",
+                  "markdown",
+                  "both",
+                  "text",
+                  "unknown"
+                ]
+              },
+              "parsing": {
+                "type": "string",
+                "enum": [
+                  "text-layer",
+                  "ocr",
+                  "mixed",
+                  "unknown"
+                ]
+              },
+              "images": {
+                "type": "string",
+                "enum": [
+                  "attachments",
+                  "omit",
+                  "unknown"
+                ]
+              },
+              "reusesConversion": {
+                "type": "boolean",
+                "description": "Whether the workflow can reuse a matching saved PDF conversion."
+              }
+            },
+            "required": [
+              "format",
+              "parsing",
+              "images",
+              "reusesConversion"
+            ]
+          },
+          "intervalSeconds": {
+            "description": "Realtime polling interval in seconds, when applicable.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "approach",
+          "summary",
+          "dataSource"
+        ]
+      },
       "SupportIssueComment": {
         "type": "object",
         "properties": {
@@ -53982,56 +54946,6 @@
         "description": "Map keyed by schema field name, with the per-field data quality rules for that field.",
         "additionalProperties": {
           "$ref": "#/components/schemas/FieldValidationRules"
-        }
-      },
-      "ExtractionStrategySummary": {
-        "type": "object",
-        "required": [
-          "approach",
-          "summary",
-          "dataSource"
-        ],
-        "properties": {
-          "approach": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          },
-          "dataSource": {
-            "type": "object",
-            "required": [
-              "type",
-              "endpoints",
-              "interactionStyle",
-              "selectors"
-            ],
-            "properties": {
-              "type": {
-                "type": "string"
-              },
-              "endpoints": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "interactionStyle": {
-                "type": "string"
-              },
-              "selectors": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "intervalSeconds": {
-            "type": "number",
-            "nullable": true,
-            "description": "Realtime polling interval in seconds, when applicable."
-          }
         }
       },
       "AgentPromptRequest": {
@@ -61109,7 +62023,7 @@
         "description": "Next gen did not answer and the request never reached it, so nothing changed: retry later (`NEXTGEN_UNAVAILABLE`)"
       },
       "NextgenOutcomeUnknown": {
-        "description": "Next gen did not answer and the request may have reached it, so it may have been applied: check the workflow's runs before repeating a run; repeating a pause, resume or schedule change is safe (`NEXTGEN_OUTCOME_UNKNOWN`)"
+        "description": "Next gen did not answer and the request may have reached it, so it may have been applied: a run may be repeated with the same requestId (otherwise check the workflow's runs before repeating); repeating a pause, resume or schedule change is safe (`NEXTGEN_OUTCOME_UNKNOWN`)"
       },
       "WorkflowRunUnavailable": {
         "description": "Nothing changed, so retry later. Either Kadoa cannot start runs right now (`reason` is `INFRASTRUCTURE_UNAVAILABLE`; on resume, when approving an out-of-date preview has to start a new preview run), or: Next gen did not answer and the request never reached it, so nothing changed: retry later (`NEXTGEN_UNAVAILABLE`)",
