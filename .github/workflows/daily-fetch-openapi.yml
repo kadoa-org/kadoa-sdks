@@ -51,8 +51,17 @@ jobs:
       - name: Analyze changes with Claude
         if: steps.diff.outputs.changed == 'true'
         uses: anthropics/claude-code-action@v1
+        env:
+          ANTHROPIC_BASE_URL: https://openrouter.ai/api
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
+          # Makes this job its own OpenRouter app, so its spend shows separately.
+          ANTHROPIC_CUSTOM_HEADERS: |
+            HTTP-Referer: https://sdk-spec-analysis.ci.kadoa.com
+            X-OpenRouter-Title: Kadoa sdk-spec-analysis (ci)
+            X-OpenRouter-App-Visibility: hidden
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The action starts only with this input; ANTHROPIC_AUTH_TOKEN is what authenticates at OpenRouter.
+          anthropic_api_key: ${{ secrets.OPENROUTER_API_KEY }}
           prompt: |
             The OpenAPI spec in specs/openapi.json has been updated.
 
